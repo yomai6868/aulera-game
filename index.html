@@ -1,0 +1,3068 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<title>AULERA: THE GAME</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=Silkscreen:wght@400;700&display=swap" rel="stylesheet" />
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<style>
+  * {
+    box-sizing: border-box;
+    user-select: none;
+    -webkit-user-select: none;
+    image-rendering: pixelated;
+  }
+  html, body {
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: #0d0718;
+    font-family: 'Silkscreen', 'Press Start 2P', monospace;
+    color: #f4f4f8;
+  }
+  canvas#game-canvas {
+    display: block;
+    width: 100vw;
+    height: 100vh;
+    position: fixed;
+    inset: 0;
+    z-index: 0;
+  }
+
+  /* GLOWING PINK -> YELLOW GRADIENT TEXT FOR MAIN MENU */
+  .menu-glow-text {
+    background: linear-gradient(90deg, #ff4fd8 0%, #ff82a9 45%, #ffe44d 100%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    -webkit-text-fill-color: transparent;
+    color: transparent;
+    filter: drop-shadow(0 0 8px rgba(255, 79, 216, 0.85)) drop-shadow(0 0 18px rgba(255, 228, 77, 0.55));
+    font-family: 'Press Start 2P', 'Silkscreen', monospace;
+  }
+
+  .pixel-btn {
+    background: #2e3136;
+    border: 4px solid #14161a;
+    box-shadow:
+      inset 3px 3px 0 #4f545c,
+      inset -3px -3px 0 #1b1d21,
+      0 6px 0 #0b0c0e,
+      0 0 24px rgba(255, 79, 216, 0.28);
+    cursor: pointer;
+    padding: 16px 28px;
+    font-size: clamp(13px, 1.8vw, 19px);
+    letter-spacing: 1px;
+    transition: transform 0.08s ease, box-shadow 0.08s ease, background 0.12s ease;
+  }
+  .pixel-btn:hover {
+    background: #383c42;
+    transform: translateY(-2px);
+    box-shadow:
+      inset 3px 3px 0 #626872,
+      inset -3px -3px 0 #212429,
+      0 8px 0 #0b0c0e,
+      0 0 32px rgba(255, 228, 77, 0.45);
+  }
+  .pixel-btn:active {
+    transform: translateY(3px);
+    box-shadow:
+      inset 3px 3px 0 #1b1d21,
+      inset -3px -3px 0 #4f545c,
+      0 2px 0 #0b0c0e;
+  }
+
+  #main-menu {
+    position: fixed;
+    inset: 0;
+    z-index: 30;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    background: radial-gradient(circle at center, rgba(20, 10, 38, 0.12) 0%, rgba(10, 5, 22, 0.52) 100%);
+    pointer-events: auto;
+    padding: 20px;
+    text-align: center;
+  }
+  #menu-title {
+    font-size: clamp(26px, 5vw, 56px);
+    line-height: 1.25;
+    margin: 0 0 34px 0;
+    animation: titleFloat 3.5s ease-in-out infinite;
+  }
+  @keyframes titleFloat {
+    0%, 100% { transform: translateY(0); }
+    50% { transform: translateY(-8px); }
+  }
+  #menu-username {
+    background: rgba(24, 26, 30, 0.9);
+    border: 3px solid #484d56;
+    color: #ffe44d;
+    font-family: 'Silkscreen', monospace;
+    font-size: 13px;
+    padding: 9px 14px;
+    text-align: center;
+    width: 240px;
+    margin-bottom: 18px;
+    outline: none;
+    user-select: text;
+    -webkit-user-select: text;
+  }
+  #menu-username:focus {
+    border-color: #ff4fd8;
+    box-shadow: 0 0 12px rgba(255, 79, 216, 0.5);
+  }
+  #menu-mute {
+    position: fixed;
+    top: 16px;
+    right: 16px;
+    z-index: 35;
+    background: #2e3136;
+    border: 3px solid #14161a;
+    padding: 8px 12px;
+    font-size: 12px;
+    cursor: pointer;
+    box-shadow: inset 2px 2px 0 #4f545c, inset -2px -2px 0 #1b1d21;
+  }
+
+  /* IN-GAME HUD */
+  #hud {
+    position: fixed;
+    inset: 0;
+    z-index: 10;
+    pointer-events: none;
+    display: none;
+  }
+  #crosshair {
+    position: fixed;
+    left: 50%;
+    top: 50%;
+    width: 20px;
+    height: 20px;
+    transform: translate(-50%, -50%);
+    pointer-events: none;
+  }
+  #crosshair::before, #crosshair::after {
+    content: '';
+    position: absolute;
+    background: rgba(255,255,255,0.88);
+    box-shadow: 0 0 2px #000;
+  }
+  #crosshair::before { left: 9px; top: 2px; width: 2px; height: 16px; }
+  #crosshair::after { left: 2px; top: 9px; width: 16px; height: 2px; }
+
+  #biome-badge {
+    position: fixed;
+    top: 14px;
+    right: 16px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    background: rgba(16, 12, 26, 0.68);
+    border: 2px solid rgba(255, 255, 255, 0.22);
+    padding: 8px 14px;
+    text-shadow: 2px 2px 0 #000;
+    font-size: 11px;
+    letter-spacing: 0.5px;
+    min-width: 140px;
+  }
+  #biome-name {
+    color: #ffe44d;
+    margin-top: 3px;
+    text-transform: uppercase;
+  }
+
+  #status-topleft {
+    position: fixed;
+    top: 14px;
+    left: 16px;
+    background: rgba(16, 12, 26, 0.62);
+    border: 2px solid rgba(255,255,255,0.16);
+    padding: 6px 10px;
+    font-size: 10px;
+    line-height: 1.5;
+    color: #d8d4e8;
+    text-shadow: 1px 1px 0 #000;
+  }
+
+  #controls-hint {
+    position: fixed;
+    left: 16px;
+    bottom: 84px;
+    font-size: 9px;
+    line-height: 1.6;
+    color: rgba(240, 236, 255, 0.72);
+    text-shadow: 1px 1px 0 #000;
+    max-width: 340px;
+  }
+
+  /* HOTBAR & HEARTS */
+  #bottom-hud {
+    position: fixed;
+    bottom: 12px;
+    left: 50%;
+    transform: translateX(-50%);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 5px;
+    pointer-events: none;
+  }
+  #hearts-bar {
+    display: flex;
+    gap: 3px;
+    margin-bottom: 2px;
+  }
+  .heart {
+    width: 18px;
+    height: 18px;
+    display: inline-block;
+  }
+  #dash-bar-wrap {
+    width: 220px;
+    height: 8px;
+    background: rgba(0,0,0,0.6);
+    border: 2px solid #2b2e36;
+    display: none;
+  }
+  #dash-bar-fill {
+    height: 100%;
+    width: 100%;
+    background: linear-gradient(90deg, #ff9933, #ffe44d);
+  }
+  #hotbar {
+    display: flex;
+    gap: 4px;
+    background: rgba(20, 18, 28, 0.85);
+    border: 3px solid #0e0d12;
+    padding: 4px;
+    box-shadow: inset 2px 2px 0 #3f3b4d, inset -2px -2px 0 #121018;
+    pointer-events: auto;
+  }
+  .slot {
+    width: 48px;
+    height: 48px;
+    background: #2b2935;
+    border: 2px solid #14121a;
+    box-shadow: inset 2px 2px 0 #413e50, inset -2px -2px 0 #1e1c26;
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+  }
+  .slot:hover {
+    background: #393647;
+  }
+  .slot.selected {
+    border-color: #ffe44d;
+    box-shadow: inset 0 0 0 2px #ff4fd8, 0 0 10px rgba(255, 228, 77, 0.6);
+    z-index: 2;
+  }
+  .slot img {
+    width: 34px;
+    height: 34px;
+    image-rendering: pixelated;
+    pointer-events: none;
+  }
+  .slot .qty {
+    position: absolute;
+    right: 3px;
+    bottom: 2px;
+    font-size: 10px;
+    color: #fff;
+    text-shadow: 1px 1px 0 #000, -1px -1px 0 #000;
+    pointer-events: none;
+  }
+  .slot .slot-key {
+    position: absolute;
+    left: 3px;
+    top: 2px;
+    font-size: 7px;
+    color: rgba(255,255,255,0.45);
+    pointer-events: none;
+  }
+
+  #held-item-name {
+    position: fixed;
+    bottom: 104px;
+    left: 50%;
+    transform: translateX(-50%);
+    font-size: 11px;
+    text-shadow: 2px 2px 0 #000;
+    opacity: 0;
+    transition: opacity 0.25s ease;
+    pointer-events: none;
+  }
+
+  /* BREAK PROGRESS */
+  #break-bar-wrap {
+    position: fixed;
+    left: 50%;
+    top: calc(50% + 22px);
+    transform: translateX(-50%);
+    width: 68px;
+    height: 7px;
+    background: rgba(0,0,0,0.7);
+    border: 1px solid #fff;
+    display: none;
+  }
+  #break-bar-fill {
+    height: 100%;
+    width: 0%;
+    background: linear-gradient(90deg, #ff4fd8, #ffe44d);
+  }
+
+  /* MODALS: INVENTORY, WORKBENCH, PAUSE */
+  .modal-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 40;
+    background: rgba(8, 5, 16, 0.72);
+    display: none;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+  }
+  .modal-panel {
+    background: #23212c;
+    border: 4px solid #0e0d12;
+    box-shadow: inset 3px 3px 0 #454157, inset -3px -3px 0 #16141d, 0 12px 40px rgba(0,0,0,0.65);
+    padding: 18px;
+    max-width: 96vw;
+    max-height: 92vh;
+    overflow-y: auto;
+    color: #f4f4f8;
+  }
+  .modal-title {
+    font-family: 'Press Start 2P', monospace;
+    font-size: 14px;
+    margin: 0 0 14px 0;
+    color: #ffe44d;
+    text-shadow: 2px 2px 0 #000;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+  }
+  .inv-top {
+    display: flex;
+    gap: 18px;
+    align-items: flex-start;
+    justify-content: center;
+    margin-bottom: 14px;
+    flex-wrap: wrap;
+  }
+  #player-preview-canvas {
+    width: 120px;
+    height: 150px;
+    background: #14111c;
+    border: 3px solid #0e0d12;
+    box-shadow: inset 2px 2px 0 #343044;
+  }
+  .equip-col {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    align-items: center;
+  }
+  .equip-label {
+    font-size: 8px;
+    color: #c2bdd6;
+    text-transform: uppercase;
+  }
+  .inv-grid {
+    display: grid;
+    grid-template-columns: repeat(10, 48px);
+    gap: 4px;
+  }
+  @media (max-width: 600px) {
+    .inv-grid {
+      grid-template-columns: repeat(5, 48px);
+    }
+  }
+  .inv-section-label {
+    font-size: 9px;
+    color: #b7b1cb;
+    margin: 10px 0 5px 0;
+  }
+
+  /* WORKBENCH */
+  .wb-layout {
+    display: flex;
+    gap: 18px;
+    flex-wrap: wrap;
+    align-items: flex-start;
+  }
+  .wb-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 50px);
+    gap: 4px;
+  }
+  .wb-arrow {
+    font-size: 24px;
+    color: #ffe44d;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0 6px;
+  }
+  #recipe-book {
+    width: 260px;
+    max-height: 290px;
+    overflow-y: auto;
+    background: #17151f;
+    border: 3px solid #0e0d12;
+    padding: 8px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .recipe-entry {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px;
+    background: #282534;
+    border: 2px solid #14121a;
+    cursor: pointer;
+    font-size: 9px;
+  }
+  .recipe-entry.craftable {
+    border-color: #5effa2;
+  }
+  .recipe-entry:hover {
+    background: #353145;
+  }
+  .recipe-entry img {
+    width: 26px;
+    height: 26px;
+  }
+  .small-btn {
+    background: #2e3136;
+    border: 2px solid #14161a;
+    color: #ffe44d;
+    font-family: 'Silkscreen', monospace;
+    font-size: 10px;
+    padding: 7px 12px;
+    cursor: pointer;
+    box-shadow: inset 2px 2px 0 #4f545c, inset -2px -2px 0 #1b1d21;
+  }
+  .small-btn:hover { background: #3b3f47; }
+
+  /* TOOLTIP */
+  #tooltip {
+    position: fixed;
+    z-index: 80;
+    pointer-events: none;
+    display: none;
+    background: rgba(16, 11, 26, 0.96);
+    border: 2px solid #ff4fd8;
+    box-shadow: 0 0 12px rgba(0,0,0,0.8);
+    padding: 8px 10px;
+    max-width: 240px;
+    font-size: 10px;
+    line-height: 1.45;
+  }
+  #tooltip .tt-name { font-weight: bold; margin-bottom: 3px; }
+  #tooltip .tt-rarity { font-size: 8px; opacity: 0.85; margin-bottom: 4px; text-transform: uppercase; }
+  #tooltip .tt-desc { color: #d8d4e8; font-size: 9px; }
+
+  /* CURSOR ITEM */
+  #cursor-item {
+    position: fixed;
+    z-index: 90;
+    pointer-events: none;
+    display: none;
+    width: 38px;
+    height: 38px;
+    transform: translate(-50%, -50%);
+  }
+  #cursor-item img { width: 34px; height: 34px; }
+  #cursor-item .qty {
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    font-size: 10px;
+    text-shadow: 1px 1px 0 #000;
+  }
+
+  /* EFFECTS: HALLUCINATION, DAMAGE, FIESTER LATCH, TOAST */
+  #damage-flash {
+    position: fixed;
+    inset: 0;
+    z-index: 15;
+    pointer-events: none;
+    background: radial-gradient(circle, rgba(255,0,40,0) 40%, rgba(255,0,40,0.55) 100%);
+    opacity: 0;
+    transition: opacity 0.15s ease;
+  }
+  #tar-vignette {
+    position: fixed;
+    inset: 0;
+    z-index: 14;
+    pointer-events: none;
+    background: radial-gradient(circle, rgba(25,0,40,0) 35%, rgba(18,0,30,0.75) 100%);
+    opacity: 0;
+    transition: opacity 0.2s ease;
+  }
+  #hallucination-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 12;
+    pointer-events: none;
+    display: none;
+    mix-blend-mode: screen;
+    background: linear-gradient(120deg, rgba(255,79,216,0.22), rgba(79,255,220,0.18), rgba(255,228,77,0.2));
+    background-size: 300% 300%;
+    animation: halluWave 2.4s ease-in-out infinite;
+  }
+  @keyframes halluWave {
+    0% { background-position: 0% 50%; filter: hue-rotate(0deg); }
+    50% { background-position: 100% 50%; filter: hue-rotate(180deg); }
+    100% { background-position: 0% 50%; filter: hue-rotate(360deg); }
+  }
+  #fiester-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 18;
+    pointer-events: none;
+    overflow: hidden;
+  }
+  .latched-fiester {
+    position: absolute;
+    width: 110px;
+    height: 110px;
+    animation: fiesterBuzz 0.18s infinite alternate;
+    filter: drop-shadow(0 0 8px #7b5cff);
+  }
+  @keyframes fiesterBuzz {
+    from { transform: translate(-2px, -2px) rotate(-6deg); }
+    to { transform: translate(3px, 2px) rotate(6deg); }
+  }
+  #toast {
+    position: fixed;
+    top: 76px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 50;
+    background: rgba(16, 12, 26, 0.9);
+    border: 2px solid #ffe44d;
+    padding: 8px 16px;
+    font-size: 11px;
+    color: #ffe44d;
+    text-shadow: 1px 1px 0 #000;
+    opacity: 0;
+    transition: opacity 0.25s ease;
+    pointer-events: none;
+  }
+  #sit-banner {
+    position: fixed;
+    bottom: 130px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 20;
+    background: rgba(16,12,26,0.8);
+    border: 2px solid #ff99e6;
+    padding: 6px 12px;
+    font-size: 10px;
+    color: #ff99e6;
+    display: none;
+    pointer-events: none;
+  }
+  #glide-banner {
+    position: fixed;
+    bottom: 158px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 20;
+    background: rgba(16,12,26,0.8);
+    border: 2px solid #75f6ff;
+    padding: 6px 12px;
+    font-size: 10px;
+    color: #75f6ff;
+    display: none;
+    pointer-events: none;
+  }
+
+  /* MOB LABELS */
+  #world-labels {
+    position: fixed;
+    inset: 0;
+    z-index: 9;
+    pointer-events: none;
+    overflow: hidden;
+  }
+  .mob-label {
+    position: absolute;
+    transform: translate(-50%, -100%);
+    text-align: center;
+    font-size: 9px;
+    text-shadow: 1px 1px 0 #000;
+    white-space: nowrap;
+  }
+  .mob-hp-bg {
+    width: 48px;
+    height: 5px;
+    background: rgba(0,0,0,0.75);
+    border: 1px solid #fff;
+    margin: 2px auto 0 auto;
+  }
+  .mob-hp-fill {
+    height: 100%;
+    background: #5eff78;
+  }
+
+  /* PAUSE MENU */
+  .pause-actions {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    min-width: 260px;
+  }
+  .pause-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 10px;
+    gap: 10px;
+  }
+</style>
+</head>
+<body>
+
+<canvas id="game-canvas"></canvas>
+
+<!-- MAIN MENU -->
+<div id="main-menu">
+  <button id="menu-mute" class="menu-glow-text">AUDIO: ON</button>
+  <h1 id="menu-title" class="menu-glow-text">AULERA: THE GAME</h1>
+  <input id="menu-username" type="text" maxlength="16" placeholder="Aulerian_0001" />
+  <button id="join-btn" class="pixel-btn"><span class="menu-glow-text">JOIN AULERIC REALM</span></button>
+</div>
+
+<!-- IN-GAME HUD -->
+<div id="hud">
+  <div id="status-topleft">
+    <div id="hud-conn">REALM: Connecting...</div>
+    <div id="hud-players">PLAYERS: 1</div>
+    <div id="hud-coords">XYZ: 0, 0, 0</div>
+  </div>
+
+  <div id="biome-badge">
+    <svg width="16" height="20" viewBox="0 0 8 10" style="image-rendering:pixelated;">
+      <rect x="2" y="0" width="4" height="1" fill="#ff4fd8"/>
+      <rect x="1" y="1" width="6" height="1" fill="#ff4fd8"/>
+      <rect x="1" y="2" width="6" height="2" fill="#ff73b9"/>
+      <rect x="3" y="2" width="2" height="2" fill="#ffe44d"/>
+      <rect x="2" y="4" width="4" height="2" fill="#ff4fd8"/>
+      <rect x="3" y="6" width="2" height="2" fill="#ffe44d"/>
+      <rect x="3.5" y="8" width="1" height="2" fill="#ffe44d"/>
+    </svg>
+    <div id="biome-name">Auleric Plane</div>
+  </div>
+
+  <div id="crosshair"></div>
+  <div id="break-bar-wrap"><div id="break-bar-fill"></div></div>
+  <div id="held-item-name"></div>
+
+  <div id="controls-hint">
+    WASD Move · SPACE Jump/Glide · SHIFT Sprint<br/>
+    LMB Mine/Attack · RMB Place/Use/Interact<br/>
+    E Inv · Q Drop · G Dash · 1-0 Hotbar · M Mute · ESC Pause
+  </div>
+
+  <div id="bottom-hud">
+    <div id="hearts-bar"></div>
+    <div id="dash-bar-wrap"><div id="dash-bar-fill"></div></div>
+    <div id="hotbar"></div>
+  </div>
+</div>
+
+<div id="world-labels"></div>
+<div id="fiester-overlay"></div>
+<div id="hallucination-overlay"></div>
+<div id="tar-vignette"></div>
+<div id="damage-flash"></div>
+<div id="sit-banner">SITTING ON BULLAFOOBLE — Press SPACE to stand</div>
+<div id="glide-banner">RIDING JUHALOO — Press SPACE to High Jump &amp; Glide!</div>
+<div id="toast"></div>
+
+<!-- INVENTORY MODAL -->
+<div id="inventory-modal" class="modal-backdrop">
+  <div class="modal-panel">
+    <div class="modal-title">
+      <span>INVENTORY</span>
+      <button class="small-btn" id="close-inv-btn">CLOSE [E]</button>
+    </div>
+    <div class="inv-top">
+      <div class="equip-col">
+        <div class="equip-label">Armor</div>
+        <div class="slot" id="slot-armor" data-equip="armor"></div>
+        <div class="equip-label">Artifact [G]</div>
+        <div class="slot" id="slot-artifact" data-equip="artifact"></div>
+        <div class="equip-label">Talisman</div>
+        <div class="slot" id="slot-talisman" data-equip="talisman"></div>
+      </div>
+      <canvas id="player-preview-canvas" width="120" height="150"></canvas>
+    </div>
+    <div class="inv-section-label">PACK (20 SLOTS)</div>
+    <div class="inv-grid" id="inv-pack-grid"></div>
+    <div class="inv-section-label">HOTBAR (10 SLOTS)</div>
+    <div class="inv-grid" id="inv-hotbar-grid"></div>
+  </div>
+</div>
+
+<!-- WORKBENCH MODAL -->
+<div id="workbench-modal" class="modal-backdrop">
+  <div class="modal-panel">
+    <div class="modal-title">
+      <span>WORKBENCH</span>
+      <div style="display:flex;gap:8px;">
+        <button class="small-btn" id="toggle-book-btn">RECIPES</button>
+        <button class="small-btn" id="close-wb-btn">CLOSE [E]</button>
+      </div>
+    </div>
+    <div class="wb-layout">
+      <div style="display:flex;align-items:center;gap:8px;">
+        <div class="wb-grid" id="wb-input-grid"></div>
+        <div class="wb-arrow">➜</div>
+        <div class="slot" id="wb-output-slot" style="width:56px;height:56px;"></div>
+      </div>
+      <div id="recipe-book"></div>
+    </div>
+    <div class="inv-section-label">PACK</div>
+    <div class="inv-grid" id="wb-pack-grid"></div>
+    <div class="inv-section-label">HOTBAR</div>
+    <div class="inv-grid" id="wb-hotbar-grid"></div>
+  </div>
+</div>
+
+<!-- PAUSE MODAL -->
+<div id="pause-modal" class="modal-backdrop">
+  <div class="modal-panel">
+    <div class="modal-title"><span>PAUSED</span></div>
+    <div class="pause-actions">
+      <button class="small-btn" id="resume-btn">RESUME</button>
+      <div class="pause-row">
+        <span>AUDIO</span>
+        <button class="small-btn" id="pause-mute-btn">ON</button>
+      </div>
+      <div class="pause-row">
+        <span>STATUS</span>
+        <span id="pause-conn-status" style="color:#5effa2;">Local</span>
+      </div>
+      <div class="pause-row">
+        <span>PLAYERS</span>
+        <span id="pause-player-count">1</span>
+      </div>
+      <button class="small-btn" id="reset-spawn-btn">RESET TO SPAWN</button>
+      <button class="small-btn" id="return-menu-btn">RETURN TO MENU</button>
+    </div>
+  </div>
+</div>
+
+<div id="tooltip">
+  <div class="tt-name" id="tt-name"></div>
+  <div class="tt-rarity" id="tt-rarity"></div>
+  <div class="tt-desc" id="tt-desc"></div>
+</div>
+
+<div id="cursor-item"><img id="cursor-img" src="" /><span class="qty" id="cursor-qty"></span></div>
+
+<script>
+(() => {
+  'use strict';
+
+  // =========================================================================
+  // CONSTANTS & DETERMINISTIC PRNG ("AULERA_2026")
+  // =========================================================================
+  const WORLD_SIZE = 128;
+  const WORLD_HEIGHT = 48;
+  const CHUNK_SIZE = 16;
+  const CHUNKS_PER_SIDE = WORLD_SIZE / CHUNK_SIZE;
+  const WORLD_SEED_STR = "AULERA_2026";
+  const REALM_ID = "aulera_common";
+
+  function hashString(str) {
+    let h = 2166136261 >>> 0;
+    for (let i = 0; i < str.length; i++) {
+      h ^= str.charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+    return h >>> 0;
+  }
+  const BASE_SEED = hashString(WORLD_SEED_STR);
+
+  function hash2D(x, z, salt = 0) {
+    let n = Math.imul(x, 374761393) + Math.imul(z, 668265263) + Math.imul(BASE_SEED + salt, 1442695041);
+    n = (n ^ (n >>> 13)) >>> 0;
+    n = Math.imul(n, 1274126177) >>> 0;
+    return ((n ^ (n >>> 16)) >>> 0) / 4294967296;
+  }
+  function valueNoise2D(x, z, scale, salt = 0) {
+    const sx = x / scale, sz = z / scale;
+    const x0 = Math.floor(sx), z0 = Math.floor(sz);
+    const fx = sx - x0, fz = sz - z0;
+    const u = fx * fx * (3 - 2 * fx);
+    const v = fz * fz * (3 - 2 * fz);
+    const a = hash2D(x0, z0, salt);
+    const b = hash2D(x0 + 1, z0, salt);
+    const c = hash2D(x0, z0 + 1, salt);
+    const d = hash2D(x0 + 1, z0 + 1, salt);
+    return (a * (1 - u) + b * u) * (1 - v) + (c * (1 - u) + d * u) * v;
+  }
+  function fbm2D(x, z, scale, octaves = 3, salt = 0) {
+    let val = 0, amp = 0.5, freq = 1, norm = 0;
+    for (let i = 0; i < octaves; i++) {
+      val += amp * valueNoise2D(x * freq, z * freq, scale, salt + i * 97);
+      norm += amp;
+      amp *= 0.5;
+      freq *= 2;
+    }
+    return val / norm;
+  }
+
+  // =========================================================================
+  // BLOCKS & ITEMS DEFINITIONS
+  // =========================================================================
+  const RARITY_COLORS = {
+    common: '#f4f4f8',
+    uncommon: '#5eff88',
+    rare: '#57b8ff',
+    epic: '#d066ff',
+    legendary: '#ffb338'
+  };
+
+  // Numeric block IDs for compact fast Uint8Array chunk storage
+  const B = {
+    AIR: 0,
+    GRASS: 1,
+    SUNDER_GRASS: 2,
+    DREAMSOIL: 3,
+    ASTRITE: 4,
+    ASTRITE_BRICKS: 5,
+    ASTRITE_CHISELED: 6,
+    ASTRITE_WALL: 7,
+    ASTRITE_STAIRS: 8,
+    ASTRITE_SLAB: 9,
+    PHILOSOPHY_ORE: 10,
+    AMETHYST_BLOCK: 11,
+    AULERIC_SNOW: 12,
+    BLACK_ICE: 13,
+    TAR: 14,
+    CORTEXSHROOM: 15,
+    SUNDER_CORTEXSHROOM: 16,
+    CORTEXSTEM: 17,
+    CORTEXCAP: 18,
+    SUNDER_CORTEXSTEM: 19,
+    SUNDER_CORTEXCAP: 20,
+    CORTEXPLANKS: 21,
+    CORTEX_FENCE: 22,
+    CORTEX_DOOR: 23,
+    CORTEX_STAIRS: 24,
+    CORTEX_SLAB: 25,
+    WORKBENCH: 26,
+    BULLAFOOBLE: 27,
+    AULERIC_BED: 28,
+    FROZEN_STATUE: 29
+  };
+
+  const ITEMS = {
+    // Blocks
+    grass: { name: 'Auleric Grass', block: B.GRASS, rarity: 'common', desc: 'Teal-purple alien turf of the Auleric Plane.' },
+    sunder_grass: { name: 'Sunder Turf', block: B.SUNDER_GRASS, rarity: 'common', desc: 'Corrupted dark turf from the Auleric Sunder.' },
+    dreamsoil: { name: 'Dreamsoil', block: B.DREAMSOIL, rarity: 'common', desc: 'Soft mauve soil found across all of Aulera.' },
+    astrite: { name: 'Astrite', block: B.ASTRITE, rarity: 'common', desc: 'Dense alien stone. Requires Cortpickaxe to harvest.' },
+    astrite_bricks: { name: 'Astrite Bricks', block: B.ASTRITE_BRICKS, rarity: 'common', desc: 'Cut stone bricks forged from Astrite.' },
+    astrite_chiseled: { name: 'Chiseled Astrite', block: B.ASTRITE_CHISELED, rarity: 'uncommon', desc: 'Carved decorative Astrite block.' },
+    astrite_wall: { name: 'Astrite Wall', block: B.ASTRITE_WALL, rarity: 'common', desc: 'Low defensive wall made of Astrite.' },
+    astrite_stairs: { name: 'Astrite Stairs', block: B.ASTRITE_STAIRS, rarity: 'common', desc: 'Rotatable stone staircase.' },
+    astrite_slab: { name: 'Astrite Slab', block: B.ASTRITE_SLAB, rarity: 'common', desc: 'Half-height Astrite block.' },
+    philosophy_ore: { name: 'Astrite Philosophy Ore', block: B.PHILOSOPHY_ORE, rarity: 'rare', desc: 'Drops 1-2 Philosophy Stones with Cortpickaxe.' },
+    amethyst_block: { name: 'Amethyst Block', block: B.AMETHYST_BLOCK, rarity: 'rare', desc: '10% chance to drop Amethyst Dust when mined.' },
+    auleric_snow: { name: 'Auleric Snow', block: B.AULERIC_SNOW, rarity: 'common', desc: 'Strange warm yellow snow of the Peaks.' },
+    black_ice: { name: 'Black Ice', block: B.BLACK_ICE, rarity: 'rare', desc: 'Drops Black Ice Crystal with Cortpickaxe.' },
+    cortexshroom: { name: 'Cortexshroom', block: B.CORTEXSHROOM, rarity: 'uncommon', desc: 'Animated rainbow mushroom. Cook with Cortexrod!' },
+    sunder_cortexshroom: { name: 'Sunder Cortexshroom', block: B.SUNDER_CORTEXSHROOM, rarity: 'uncommon', desc: 'Glowing void mushroom. Purely decorative.' },
+    cortexstem: { name: 'Cortexstem', block: B.CORTEXSTEM, rarity: 'common', desc: 'Stem of giant Cortexshrooms. Crafts into planks.' },
+    cortexcap: { name: 'Cortexcap', block: B.CORTEXCAP, rarity: 'uncommon', desc: 'Rainbow-shifting cap block.' },
+    sunder_cortexstem: { name: 'Sunder Cortexstem', block: B.SUNDER_CORTEXSTEM, rarity: 'uncommon', desc: 'Void-glowing stem. Cannot be crafted into wood.' },
+    sunder_cortexcap: { name: 'Sunder Cortexcap', block: B.SUNDER_CORTEXCAP, rarity: 'uncommon', desc: 'Void-glowing cap. Decorative.' },
+    cortexplanks: { name: 'Cortexplanks', block: B.CORTEXPLANKS, rarity: 'common', desc: 'Warm violet alien planks crafted from Cortexstem.' },
+    cortex_fence: { name: 'Cortexplanks Fence', block: B.CORTEX_FENCE, rarity: 'common', desc: 'Simple wooden fence.' },
+    cortex_door: { name: 'Cortexplanks Door', block: B.CORTEX_DOOR, rarity: 'common', desc: 'Right-click to toggle open or closed.' },
+    cortex_stairs: { name: 'Cortexplanks Stairs', block: B.CORTEX_STAIRS, rarity: 'common', desc: 'Rotatable wooden stairs.' },
+    cortex_slab: { name: 'Cortexplanks Slab', block: B.CORTEX_SLAB, rarity: 'common', desc: 'Half-height plank block.' },
+    workbench: { name: 'Workbench', block: B.WORKBENCH, rarity: 'common', desc: 'Right-click to open the 3x3 crafting table.' },
+    bullafooble: { name: 'Bullafooble', block: B.BULLAFOOBLE, rarity: 'uncommon', desc: 'Sittable cushion made from Baahfluff. Right-click to sit!' },
+    auleric_bed: { name: 'Auleric Bed', block: B.AULERIC_BED, rarity: 'uncommon', desc: 'Right-click to set your respawn point.' },
+    frozen_statue: { name: 'Frozen Mob Statue', block: B.FROZEN_STATUE, rarity: 'epic', desc: 'Decorative icy statue of a frozen creature.' },
+
+    // Items
+    cortexrod: { name: 'Cortexrod', rarity: 'common', desc: 'Neuron-branch stick used in crafting recipes.' },
+    cortaxe: { name: 'Cortaxe', rarity: 'common', tool: 'axe', tier: 1, damage: 2, desc: 'Low-grade axe for stems and planks.' },
+    cortpickaxe: { name: 'Cortpickaxe', rarity: 'common', tool: 'pickaxe', tier: 1, damage: 2, desc: 'Low-grade pickaxe. Mines Astrite, Ore, Amethyst & Black Ice.' },
+    cortvel: { name: 'Cortvel', rarity: 'common', tool: 'shovel', tier: 1, damage: 1, desc: 'Low-grade shovel for soil, grass & snow.' },
+    cortword: { name: 'Cortword', rarity: 'uncommon', tool: 'sword', tier: 1, damage: 4, desc: 'Low-grade sword. Deals 4 damage.' },
+    philosophy_stone: { name: 'Philosophy Stone', rarity: 'rare', desc: 'Radiant orange gem mined from Philosophy Ore.' },
+    philosophy_armor: { name: 'Philosophy Armor', rarity: 'epic', equip: 'armor', protection: 1, desc: 'Equip in Armor slot for +1 damage protection.' },
+    philosophical_necklace: { name: 'Philosophical Necklace', rarity: 'legendary', equip: 'artifact', desc: 'Artifact: Press G to dash forward!' },
+    philosophical_sigil: { name: 'Philosophical Sigil', rarity: 'legendary', equip: 'talisman', desc: 'Talisman: Highlights hostile mobs with orange outline.' },
+    amethyst_dust: { name: 'Amethyst Dust', rarity: 'rare', desc: 'Arcane dust dropped from Amethyst Blocks (10%).' },
+    amethyst_wand: { name: 'Amethyst Wand', rarity: 'epic', desc: 'Right-click to fire a projectile dealing 2 damage.' },
+    black_ice_crystal: { name: 'Black Ice Crystal', rarity: 'epic', desc: 'Right-click any mob to freeze it into a breakable statue!' },
+    baahfluff: { name: 'Baahfluff', rarity: 'common', desc: 'Soft alien wool dropped by shearing Baah.' },
+    auleric_saddle: { name: 'Auleric Saddle', rarity: 'rare', desc: 'Right-click a Juhaloo to saddle & ride it!' },
+    cooked_cortexshroom: { name: 'Cooked Cortexshroom', rarity: 'epic', desc: 'Right-click to eat. Induces colorful hallucinations!' }
+  };
+
+  const BLOCK_DEF = {
+    [B.AIR]: { solid: false, transparent: true, hardness: 0, tool: 'any', minTier: 0 },
+    [B.GRASS]: { item: 'grass', solid: true, hardness: 0.6, tool: 'shovel', minTier: 0 },
+    [B.SUNDER_GRASS]: { item: 'sunder_grass', solid: true, hardness: 0.6, tool: 'shovel', minTier: 0 },
+    [B.DREAMSOIL]: { item: 'dreamsoil', solid: true, hardness: 0.55, tool: 'shovel', minTier: 0 },
+    [B.ASTRITE]: { item: 'astrite', solid: true, hardness: 1.5, tool: 'pickaxe', minTier: 1 },
+    [B.ASTRITE_BRICKS]: { item: 'astrite_bricks', solid: true, hardness: 1.6, tool: 'pickaxe', minTier: 1 },
+    [B.ASTRITE_CHISELED]: { item: 'astrite_chiseled', solid: true, hardness: 1.6, tool: 'pickaxe', minTier: 1 },
+    [B.ASTRITE_WALL]: { item: 'astrite_wall', solid: true, transparent: true, hardness: 1.4, tool: 'pickaxe', minTier: 1 },
+    [B.ASTRITE_STAIRS]: { item: 'astrite_stairs', solid: true, transparent: true, hardness: 1.5, tool: 'pickaxe', minTier: 1, rotatable: true },
+    [B.ASTRITE_SLAB]: { item: 'astrite_slab', solid: true, transparent: true, hardness: 1.2, tool: 'pickaxe', minTier: 1 },
+    [B.PHILOSOPHY_ORE]: { item: 'philosophy_ore', solid: true, hardness: 2.0, tool: 'pickaxe', minTier: 1, drop: 'philosophy_stone', dropMin: 1, dropMax: 2 },
+    [B.AMETHYST_BLOCK]: { item: 'amethyst_block', solid: true, hardness: 1.8, tool: 'pickaxe', minTier: 1, drop: 'amethyst_dust', dropChance: 0.1 },
+    [B.AULERIC_SNOW]: { item: 'auleric_snow', solid: true, hardness: 0.45, tool: 'shovel', minTier: 0 },
+    [B.BLACK_ICE]: { item: 'black_ice', solid: true, transparent: true, hardness: 1.4, tool: 'pickaxe', minTier: 1, drop: 'black_ice_crystal' },
+    [B.TAR]: { solid: false, transparent: true, liquid: true, hardness: 99, tool: 'any', minTier: 99 },
+    [B.CORTEXSHROOM]: { item: 'cortexshroom', solid: false, transparent: true, hardness: 0.2, tool: 'any', minTier: 0, cross: true },
+    [B.SUNDER_CORTEXSHROOM]: { item: 'sunder_cortexshroom', solid: false, transparent: true, hardness: 0.2, tool: 'any', minTier: 0, cross: true },
+    [B.CORTEXSTEM]: { item: 'cortexstem', solid: true, hardness: 0.9, tool: 'axe', minTier: 0, rotatable: true },
+    [B.CORTEXCAP]: { item: 'cortexcap', solid: true, hardness: 0.6, tool: 'axe', minTier: 0, animated: true },
+    [B.SUNDER_CORTEXSTEM]: { item: 'sunder_cortexstem', solid: true, hardness: 0.9, tool: 'axe', minTier: 0, rotatable: true },
+    [B.SUNDER_CORTEXCAP]: { item: 'sunder_cortexcap', solid: true, hardness: 0.6, tool: 'axe', minTier: 0 },
+    [B.CORTEXPLANKS]: { item: 'cortexplanks', solid: true, hardness: 0.85, tool: 'axe', minTier: 0 },
+    [B.CORTEX_FENCE]: { item: 'cortex_fence', solid: true, transparent: true, hardness: 0.8, tool: 'axe', minTier: 0 },
+    [B.CORTEX_DOOR]: { item: 'cortex_door', solid: true, transparent: true, hardness: 0.9, tool: 'axe', minTier: 0, rotatable: true },
+    [B.CORTEX_STAIRS]: { item: 'cortex_stairs', solid: true, transparent: true, hardness: 0.85, tool: 'axe', minTier: 0, rotatable: true },
+    [B.CORTEX_SLAB]: { item: 'cortex_slab', solid: true, transparent: true, hardness: 0.7, tool: 'axe', minTier: 0 },
+    [B.WORKBENCH]: { item: 'workbench', solid: true, hardness: 0.8, tool: 'axe', minTier: 0, rotatable: true },
+    [B.BULLAFOOBLE]: { item: 'bullafooble', solid: true, transparent: true, hardness: 0.4, tool: 'any', minTier: 0, rotatable: true },
+    [B.AULERIC_BED]: { item: 'auleric_bed', solid: true, transparent: true, hardness: 0.5, tool: 'any', minTier: 0, rotatable: true },
+    [B.FROZEN_STATUE]: { item: 'frozen_statue', solid: true, transparent: true, hardness: 0.7, tool: 'any', minTier: 0, rotatable: true }
+  };
+
+  // =========================================================================
+  // RECIPES (Minecraft-style Recipe Book + Unlocking)
+  // =========================================================================
+  const RECIPES = [
+    { out: 'cortexplanks', qty: 4, ingredients: { cortexstem: 1 } },
+    { out: 'cortexrod', qty: 4, ingredients: { cortexplanks: 2 } },
+    { out: 'workbench', qty: 1, ingredients: { cortexplanks: 4 } },
+    { out: 'cortpickaxe', qty: 1, ingredients: { cortexplanks: 3, cortexrod: 2 } },
+    { out: 'cortaxe', qty: 1, ingredients: { cortexplanks: 3, cortexrod: 2 } },
+    { out: 'cortvel', qty: 1, ingredients: { cortexplanks: 1, cortexrod: 2 } },
+    { out: 'cortword', qty: 1, ingredients: { cortexplanks: 2, cortexrod: 1 } },
+    { out: 'cortex_fence', qty: 3, ingredients: { cortexplanks: 4, cortexrod: 2 } },
+    { out: 'cortex_door', qty: 1, ingredients: { cortexplanks: 6 } },
+    { out: 'cortex_stairs', qty: 4, ingredients: { cortexplanks: 6 } },
+    { out: 'cortex_slab', qty: 6, ingredients: { cortexplanks: 3 } },
+    { out: 'astrite_bricks', qty: 4, ingredients: { astrite: 4 } },
+    { out: 'astrite_chiseled', qty: 2, ingredients: { astrite_bricks: 2 } },
+    { out: 'astrite_wall', qty: 6, ingredients: { astrite: 6 } },
+    { out: 'astrite_stairs', qty: 4, ingredients: { astrite: 6 } },
+    { out: 'astrite_slab', qty: 6, ingredients: { astrite: 3 } },
+    { out: 'bullafooble', qty: 1, ingredients: { baahfluff: 2, cortexplanks: 1 } },
+    { out: 'auleric_bed', qty: 1, ingredients: { baahfluff: 3, cortexplanks: 3 } },
+    { out: 'cooked_cortexshroom', qty: 1, ingredients: { cortexshroom: 1, cortexrod: 1 } },
+    { out: 'philosophy_armor', qty: 1, ingredients: { philosophy_stone: 5 } },
+    { out: 'philosophical_necklace', qty: 1, ingredients: { philosophy_stone: 3, amethyst_dust: 2, cortexrod: 1 } },
+    { out: 'philosophical_sigil', qty: 1, ingredients: { philosophy_stone: 2, amethyst_dust: 2 } },
+    { out: 'amethyst_wand', qty: 1, ingredients: { amethyst_dust: 2, cortexrod: 2 } },
+    { out: 'auleric_saddle', qty: 1, ingredients: { baahfluff: 3, philosophy_stone: 1 } }
+  ];
+
+  // =========================================================================
+  // PROCEDURAL 16x16 TEXTURES & SPRITES
+  // =========================================================================
+  const ITEM_SPRITES = {};
+  const BLOCK_TEX = {};
+  let rainbowCanvas, rainbowCtx, rainbowTexture;
+  let tarCanvas, tarCtx, tarTexture;
+
+  function make16Canvas() {
+    const c = document.createElement('canvas');
+    c.width = 16;
+    c.height = 16;
+    return c;
+  }
+
+  function texFromCanvas(c, emissive = false) {
+    const t = new THREE.CanvasTexture(c);
+    t.magFilter = THREE.NearestFilter;
+    t.minFilter = THREE.NearestFilter;
+    t.generateMipmaps = false;
+    t.needsUpdate = true;
+    return t;
+  }
+
+  function paintNoise(ctx, baseHex, altHex, density = 0.25, seed = 1) {
+    ctx.fillStyle = baseHex;
+    ctx.fillRect(0, 0, 16, 16);
+    for (let y = 0; y < 16; y++) {
+      for (let x = 0; x < 16; x++) {
+        if (hash2D(x + seed, y + seed * 3, 77) < density) {
+          ctx.fillStyle = altHex;
+          ctx.fillRect(x, y, 1, 1);
+        }
+      }
+    }
+  }
+
+  function buildBlockTextures() {
+    // Grass top (teal-purple alien)
+    let c = make16Canvas(), ctx = c.getContext('2d');
+    paintNoise(ctx, '#269e8a', '#35c4a8', 0.3, 1);
+    paintNoise(ctx, 'rgba(0,0,0,0)', '#8b4fd9', 0.16, 2);
+    BLOCK_TEX[B.GRASS] = texFromCanvas(c);
+    ITEM_SPRITES.grass = c.toDataURL();
+
+    // Sunder Grass
+    c = make16Canvas(); ctx = c.getContext('2d');
+    paintNoise(ctx, '#2d1c3d', '#492669', 0.35, 3);
+    BLOCK_TEX[B.SUNDER_GRASS] = texFromCanvas(c);
+    ITEM_SPRITES.sunder_grass = c.toDataURL();
+
+    // Dreamsoil
+    c = make16Canvas(); ctx = c.getContext('2d');
+    paintNoise(ctx, '#734f6e', '#5b3c58', 0.32, 4);
+    paintNoise(ctx, 'rgba(0,0,0,0)', '#946c8e', 0.12, 5);
+    BLOCK_TEX[B.DREAMSOIL] = texFromCanvas(c);
+    ITEM_SPRITES.dreamsoil = c.toDataURL();
+
+    // Astrite
+    c = make16Canvas(); ctx = c.getContext('2d');
+    paintNoise(ctx, '#686e82', '#525768', 0.35, 6);
+    paintNoise(ctx, 'rgba(0,0,0,0)', '#868ea6', 0.18, 7);
+    BLOCK_TEX[B.ASTRITE] = texFromCanvas(c);
+    ITEM_SPRITES.astrite = c.toDataURL();
+
+    // Astrite Bricks
+    c = make16Canvas(); ctx = c.getContext('2d');
+    paintNoise(ctx, '#686e82', '#595f70', 0.25, 8);
+    ctx.fillStyle = '#383b47';
+    ctx.fillRect(0, 7, 16, 1); ctx.fillRect(0, 15, 16, 1);
+    ctx.fillRect(7, 0, 1, 7); ctx.fillRect(15, 8, 1, 7);
+    BLOCK_TEX[B.ASTRITE_BRICKS] = texFromCanvas(c);
+    ITEM_SPRITES.astrite_bricks = c.toDataURL();
+
+    // Astrite Chiseled
+    c = make16Canvas(); ctx = c.getContext('2d');
+    paintNoise(ctx, '#6e7488', '#5c6173', 0.2, 9);
+    ctx.strokeStyle = '#383b47'; ctx.lineWidth = 1;
+    ctx.strokeRect(1.5, 1.5, 13, 13);
+    ctx.strokeRect(4.5, 4.5, 7, 7);
+    ctx.fillStyle = '#9aa3bd'; ctx.fillRect(7, 7, 2, 2);
+    BLOCK_TEX[B.ASTRITE_CHISELED] = texFromCanvas(c);
+    ITEM_SPRITES.astrite_chiseled = c.toDataURL();
+
+    BLOCK_TEX[B.ASTRITE_WALL] = BLOCK_TEX[B.ASTRITE];
+    ITEM_SPRITES.astrite_wall = ITEM_SPRITES.astrite;
+    BLOCK_TEX[B.ASTRITE_STAIRS] = BLOCK_TEX[B.ASTRITE];
+    ITEM_SPRITES.astrite_stairs = ITEM_SPRITES.astrite;
+    BLOCK_TEX[B.ASTRITE_SLAB] = BLOCK_TEX[B.ASTRITE];
+    ITEM_SPRITES.astrite_slab = ITEM_SPRITES.astrite;
+
+    // Philosophy Ore (orange gems)
+    c = make16Canvas(); ctx = c.getContext('2d');
+    paintNoise(ctx, '#686e82', '#525768', 0.35, 10);
+    ctx.fillStyle = '#ff8811';
+    ctx.fillRect(3, 3, 3, 3); ctx.fillRect(10, 6, 3, 3); ctx.fillRect(5, 11, 3, 2);
+    ctx.fillStyle = '#ffe44d';
+    ctx.fillRect(4, 4, 1, 1); ctx.fillRect(11, 7, 1, 1); ctx.fillRect(6, 11, 1, 1);
+    BLOCK_TEX[B.PHILOSOPHY_ORE] = texFromCanvas(c);
+    ITEM_SPRITES.philosophy_ore = c.toDataURL();
+
+    // Amethyst Block
+    c = make16Canvas(); ctx = c.getContext('2d');
+    paintNoise(ctx, '#8e38d9', '#6b22ab', 0.32, 11);
+    ctx.fillStyle = '#df9eff';
+    ctx.fillRect(3, 2, 2, 4); ctx.fillRect(10, 8, 3, 3); ctx.fillRect(4, 12, 2, 2);
+    BLOCK_TEX[B.AMETHYST_BLOCK] = texFromCanvas(c);
+    ITEM_SPRITES.amethyst_block = c.toDataURL();
+
+    // Auleric Snow (yellow)
+    c = make16Canvas(); ctx = c.getContext('2d');
+    paintNoise(ctx, '#f2df6d', '#e5c94d', 0.25, 12);
+    paintNoise(ctx, 'rgba(0,0,0,0)', '#fff4a3', 0.22, 13);
+    BLOCK_TEX[B.AULERIC_SNOW] = texFromCanvas(c);
+    ITEM_SPRITES.auleric_snow = c.toDataURL();
+
+    // Black Ice
+    c = make16Canvas(); ctx = c.getContext('2d');
+    paintNoise(ctx, '#141724', '#222842', 0.3, 14);
+    ctx.fillStyle = '#53629e';
+    ctx.fillRect(2, 2, 1, 6); ctx.fillRect(3, 3, 1, 4); ctx.fillRect(9, 7, 1, 5);
+    BLOCK_TEX[B.BLACK_ICE] = texFromCanvas(c);
+    ITEM_SPRITES.black_ice = c.toDataURL();
+
+    // Tar (animated canvas)
+    tarCanvas = make16Canvas();
+    tarCtx = tarCanvas.getContext('2d');
+    updateTarTexture(0);
+    tarTexture = texFromCanvas(tarCanvas);
+    BLOCK_TEX[B.TAR] = tarTexture;
+
+    // Cortexstem
+    c = make16Canvas(); ctx = c.getContext('2d');
+    paintNoise(ctx, '#d4c3e0', '#b8a1c9', 0.25, 15);
+    ctx.fillStyle = '#a084b5';
+    ctx.fillRect(3, 0, 1, 16); ctx.fillRect(11, 0, 1, 16);
+    BLOCK_TEX[B.CORTEXSTEM] = texFromCanvas(c);
+    ITEM_SPRITES.cortexstem = c.toDataURL();
+
+    // Animated Rainbow Cortexcap
+    rainbowCanvas = make16Canvas();
+    rainbowCtx = rainbowCanvas.getContext('2d');
+    updateRainbowTexture(0);
+    rainbowTexture = texFromCanvas(rainbowCanvas);
+    BLOCK_TEX[B.CORTEXCAP] = rainbowTexture;
+    ITEM_SPRITES.cortexcap = rainbowCanvas.toDataURL();
+
+    // Sunder Cortexstem (void purple glow)
+    c = make16Canvas(); ctx = c.getContext('2d');
+    paintNoise(ctx, '#2b1240', '#4f1e78', 0.3, 16);
+    ctx.fillStyle = '#b44dff';
+    ctx.fillRect(4, 2, 1, 12); ctx.fillRect(10, 0, 1, 14);
+    BLOCK_TEX[B.SUNDER_CORTEXSTEM] = texFromCanvas(c);
+    ITEM_SPRITES.sunder_cortexstem = c.toDataURL();
+
+    // Sunder Cortexcap
+    c = make16Canvas(); ctx = c.getContext('2d');
+    paintNoise(ctx, '#5a108f', '#8922d4', 0.35, 17);
+    ctx.fillStyle = '#ff66e0';
+    ctx.fillRect(3, 3, 2, 2); ctx.fillRect(10, 5, 2, 2); ctx.fillRect(6, 11, 2, 2);
+    BLOCK_TEX[B.SUNDER_CORTEXCAP] = texFromCanvas(c);
+    ITEM_SPRITES.sunder_cortexcap = c.toDataURL();
+
+    // Cortexplanks
+    c = make16Canvas(); ctx = c.getContext('2d');
+    paintNoise(ctx, '#8f699e', '#7a5687', 0.22, 18);
+    ctx.fillStyle = '#53385e';
+    ctx.fillRect(0, 3, 16, 1); ctx.fillRect(0, 7, 16, 1); ctx.fillRect(0, 11, 16, 1); ctx.fillRect(0, 15, 16, 1);
+    BLOCK_TEX[B.CORTEXPLANKS] = texFromCanvas(c);
+    ITEM_SPRITES.cortexplanks = c.toDataURL();
+
+    BLOCK_TEX[B.CORTEX_FENCE] = BLOCK_TEX[B.CORTEXPLANKS];
+    ITEM_SPRITES.cortex_fence = ITEM_SPRITES.cortexplanks;
+    BLOCK_TEX[B.CORTEX_STAIRS] = BLOCK_TEX[B.CORTEXPLANKS];
+    ITEM_SPRITES.cortex_stairs = ITEM_SPRITES.cortexplanks;
+    BLOCK_TEX[B.CORTEX_SLAB] = BLOCK_TEX[B.CORTEXPLANKS];
+    ITEM_SPRITES.cortex_slab = ITEM_SPRITES.cortexplanks;
+
+    // Door
+    c = make16Canvas(); ctx = c.getContext('2d');
+    paintNoise(ctx, '#8f699e', '#714e80', 0.2, 19);
+    ctx.strokeStyle = '#3b2445'; ctx.strokeRect(0.5, 0.5, 15, 15);
+    ctx.fillStyle = '#1e1026'; ctx.fillRect(4, 3, 8, 5);
+    ctx.fillStyle = '#ffe44d'; ctx.fillRect(11, 9, 2, 2);
+    BLOCK_TEX[B.CORTEX_DOOR] = texFromCanvas(c);
+    ITEM_SPRITES.cortex_door = c.toDataURL();
+
+    // Workbench
+    c = make16Canvas(); ctx = c.getContext('2d');
+    paintNoise(ctx, '#8f699e', '#6f4c7d', 0.22, 20);
+    ctx.strokeStyle = '#2e1d36'; ctx.strokeRect(0.5, 0.5, 15, 15);
+    ctx.fillStyle = '#ffe44d'; ctx.fillRect(3, 3, 10, 1);
+    ctx.fillRect(3, 7, 10, 1); ctx.fillRect(3, 11, 10, 1);
+    ctx.fillRect(6, 3, 1, 9); ctx.fillRect(10, 3, 1, 9);
+    BLOCK_TEX[B.WORKBENCH] = texFromCanvas(c);
+    ITEM_SPRITES.workbench = c.toDataURL();
+
+    // Bullafooble
+    c = make16Canvas(); ctx = c.getContext('2d');
+    paintNoise(ctx, '#ff8fd6', '#e067b4', 0.28, 21);
+    ctx.fillStyle = '#ffd1f0'; ctx.fillRect(2, 2, 12, 3);
+    BLOCK_TEX[B.BULLAFOOBLE] = texFromCanvas(c);
+    ITEM_SPRITES.bullafooble = c.toDataURL();
+
+    // Auleric Bed
+    c = make16Canvas(); ctx = c.getContext('2d');
+    ctx.fillStyle = '#53385e'; ctx.fillRect(0, 10, 16, 6);
+    ctx.fillStyle = '#ff4fd8'; ctx.fillRect(0, 4, 16, 6);
+    ctx.fillStyle = '#ffe44d'; ctx.fillRect(1, 2, 5, 3);
+    BLOCK_TEX[B.AULERIC_BED] = texFromCanvas(c);
+    ITEM_SPRITES.auleric_bed = c.toDataURL();
+
+    // Frozen Statue
+    c = make16Canvas(); ctx = c.getContext('2d');
+    paintNoise(ctx, '#88e3ff', '#45b7eb', 0.3, 22);
+    ctx.fillStyle = '#d6f7ff'; ctx.fillRect(3, 2, 2, 10);
+    BLOCK_TEX[B.FROZEN_STATUE] = texFromCanvas(c);
+    ITEM_SPRITES.frozen_statue = c.toDataURL();
+
+    // Small Cortexshroom sprite
+    c = make16Canvas(); ctx = c.getContext('2d');
+    ctx.fillStyle = '#e0d2eb'; ctx.fillRect(6, 8, 4, 7);
+    ctx.fillStyle = '#ff4fd8'; ctx.fillRect(2, 5, 12, 4);
+    ctx.fillStyle = '#ffe44d'; ctx.fillRect(4, 3, 8, 3);
+    ctx.fillStyle = '#4dffd2'; ctx.fillRect(5, 5, 2, 2); ctx.fillRect(10, 6, 2, 2);
+    BLOCK_TEX[B.CORTEXSHROOM] = texFromCanvas(c);
+    ITEM_SPRITES.cortexshroom = c.toDataURL();
+
+    // Small Sunder Cortexshroom sprite
+    c = make16Canvas(); ctx = c.getContext('2d');
+    ctx.fillStyle = '#3a1a52'; ctx.fillRect(6, 8, 4, 7);
+    ctx.fillStyle = '#8b1ee0'; ctx.fillRect(2, 5, 12, 4);
+    ctx.fillStyle = '#d94dff'; ctx.fillRect(4, 3, 8, 3);
+    ctx.fillStyle = '#ff8ff0'; ctx.fillRect(6, 4, 2, 2);
+    BLOCK_TEX[B.SUNDER_CORTEXSHROOM] = texFromCanvas(c);
+    ITEM_SPRITES.sunder_cortexshroom = c.toDataURL();
+  }
+
+  function updateRainbowTexture(t) {
+    if (!rainbowCtx) return;
+    for (let y = 0; y < 16; y++) {
+      for (let x = 0; x < 16; x++) {
+        const hue = ((x + y) * 14 + t * 110) % 360;
+        const light = (x % 4 === 0 && y % 4 === 0) ? 72 : 56;
+        rainbowCtx.fillStyle = `hsl(${hue}, 92%, ${light}%)`;
+        rainbowCtx.fillRect(x, y, 1, 1);
+      }
+    }
+    if (rainbowTexture) rainbowTexture.needsUpdate = true;
+  }
+
+  function updateTarTexture(t) {
+    if (!tarCtx) return;
+    for (let y = 0; y < 16; y++) {
+      for (let x = 0; x < 16; x++) {
+        const wave = Math.sin(x * 0.6 + t * 3.2) + Math.cos(y * 0.6 - t * 2.5);
+        tarCtx.fillStyle = wave > 1.0 ? '#3c1559' : (wave > 0.2 ? '#1e0b2e' : '#0b0412');
+        tarCtx.fillRect(x, y, 1, 1);
+      }
+    }
+    if (tarTexture) tarTexture.needsUpdate = true;
+  }
+
+  function buildItemSprites() {
+    const draw = (id, fn) => {
+      const c = make16Canvas();
+      fn(c.getContext('2d'));
+      ITEM_SPRITES[id] = c.toDataURL();
+    };
+    draw('cortexrod', ctx => {
+      ctx.fillStyle = '#e6c9ff';
+      for (let i = 2; i < 14; i++) ctx.fillRect(i, 15 - i, 2, 2);
+      ctx.fillStyle = '#ff66e0';
+      ctx.fillRect(5, 7, 2, 2); ctx.fillRect(10, 4, 2, 2);
+    });
+    draw('cortaxe', ctx => {
+      ctx.fillStyle = '#d6b6e8';
+      for (let i = 2; i < 12; i++) ctx.fillRect(i, 15 - i, 2, 2);
+      ctx.fillStyle = '#9d68b5';
+      ctx.fillRect(8, 2, 6, 4); ctx.fillRect(10, 6, 4, 3);
+    });
+    draw('cortpickaxe', ctx => {
+      ctx.fillStyle = '#d6b6e8';
+      for (let i = 2; i < 12; i++) ctx.fillRect(i, 15 - i, 2, 2);
+      ctx.fillStyle = '#b478d1';
+      ctx.fillRect(4, 2, 9, 2); ctx.fillRect(11, 3, 2, 7);
+    });
+    draw('cortvel', ctx => {
+      ctx.fillStyle = '#d6b6e8';
+      for (let i = 2; i < 11; i++) ctx.fillRect(i, 15 - i, 2, 2);
+      ctx.fillStyle = '#b478d1';
+      ctx.fillRect(10, 2, 4, 4);
+    });
+    draw('cortword', ctx => {
+      ctx.fillStyle = '#d6b6e8';
+      ctx.fillRect(2, 12, 3, 3);
+      ctx.fillStyle = '#ffe44d';
+      ctx.fillRect(3, 9, 5, 2);
+      ctx.fillStyle = '#c880eb';
+      for (let i = 6; i < 14; i++) ctx.fillRect(i, 15 - i, 2, 2);
+    });
+    draw('philosophy_stone', ctx => {
+      ctx.fillStyle = '#ff7700';
+      ctx.fillRect(5, 2, 6, 12); ctx.fillRect(3, 5, 10, 6);
+      ctx.fillStyle = '#ffe44d';
+      ctx.fillRect(5, 4, 4, 4);
+    });
+    draw('philosophy_armor', ctx => {
+      ctx.fillStyle = '#ff8811';
+      ctx.fillRect(2, 2, 4, 4); ctx.fillRect(10, 2, 4, 4);
+      ctx.fillRect(4, 4, 8, 10);
+      ctx.fillStyle = '#ffe44d';
+      ctx.fillRect(6, 6, 4, 4);
+    });
+    draw('philosophical_necklace', ctx => {
+      ctx.fillStyle = '#ffe44d';
+      ctx.fillRect(4, 2, 8, 1); ctx.fillRect(3, 3, 1, 5); ctx.fillRect(12, 3, 1, 5);
+      ctx.fillRect(4, 8, 8, 1);
+      ctx.fillStyle = '#ff6600';
+      ctx.fillRect(6, 9, 4, 5);
+      ctx.fillStyle = '#ff4fd8';
+      ctx.fillRect(7, 10, 2, 2);
+    });
+    draw('philosophical_sigil', ctx => {
+      ctx.fillStyle = '#ff9900';
+      ctx.fillRect(3, 3, 10, 10);
+      ctx.fillStyle = '#2b1300';
+      ctx.fillRect(5, 5, 6, 6);
+      ctx.fillStyle = '#ffe44d';
+      ctx.fillRect(7, 7, 2, 2);
+    });
+    draw('amethyst_dust', ctx => {
+      ctx.fillStyle = '#c259ff';
+      ctx.fillRect(4, 8, 8, 5); ctx.fillRect(6, 6, 4, 2);
+      ctx.fillStyle = '#f2ccff';
+      ctx.fillRect(5, 9, 2, 2); ctx.fillRect(9, 10, 2, 1);
+    });
+    draw('amethyst_wand', ctx => {
+      ctx.fillStyle = '#6c4285';
+      for (let i = 2; i < 11; i++) ctx.fillRect(i, 15 - i, 2, 2);
+      ctx.fillStyle = '#d966ff';
+      ctx.fillRect(10, 2, 4, 4);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(11, 3, 1, 1);
+    });
+    draw('black_ice_crystal', ctx => {
+      ctx.fillStyle = '#182038';
+      ctx.fillRect(6, 1, 4, 14); ctx.fillRect(4, 5, 8, 6);
+      ctx.fillStyle = '#5ee7ff';
+      ctx.fillRect(7, 3, 2, 8);
+    });
+    draw('baahfluff', ctx => {
+      ctx.fillStyle = '#ffe6f7';
+      ctx.fillRect(3, 4, 10, 8); ctx.fillRect(5, 2, 6, 12);
+      ctx.fillStyle = '#ffd1ec';
+      ctx.fillRect(4, 8, 8, 3);
+    });
+    draw('auleric_saddle', ctx => {
+      ctx.fillStyle = '#99476a';
+      ctx.fillRect(2, 5, 12, 6);
+      ctx.fillStyle = '#ffe44d';
+      ctx.fillRect(6, 6, 4, 3);
+    });
+    draw('cooked_cortexshroom', ctx => {
+      ctx.fillStyle = '#ff9944'; ctx.fillRect(6, 9, 4, 6);
+      ctx.fillStyle = '#ff4fd8'; ctx.fillRect(2, 5, 12, 4);
+      ctx.fillStyle = '#4dffd2'; ctx.fillRect(4, 3, 8, 3);
+      ctx.fillStyle = '#ffe44d'; ctx.fillRect(6, 5, 3, 2);
+    });
+  }
+
+  // =========================================================================
+  // AUDIO ENGINE (Weird 8-bit Alien OST + Unique Mob SFX)
+  // =========================================================================
+  const AudioSys = {
+    ctx: null,
+    muted: false,
+    master: null,
+    ostTimer: null,
+    stepIdx: 0,
+    init() {
+      if (this.ctx) {
+        if (this.ctx.state === 'suspended') this.ctx.resume();
+        return;
+      }
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      this.ctx = new AC();
+      this.master = this.ctx.createGain();
+      this.master.gain.value = this.muted ? 0 : 0.25;
+      this.master.connect(this.ctx.destination);
+      this.startOST();
+    },
+    setMuted(m) {
+      this.muted = m;
+      if (this.master) this.master.gain.value = m ? 0 : 0.25;
+    },
+    tone(freq, dur, type = 'square', vol = 0.2, slideTo = null) {
+      if (!this.ctx || this.muted) return;
+      const now = this.ctx.currentTime;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(Math.max(30, freq), now);
+      if (slideTo !== null) osc.frequency.exponentialRampToValueAtTime(Math.max(30, slideTo), now + dur);
+      gain.gain.setValueAtTime(vol, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + dur);
+      osc.connect(gain);
+      gain.connect(this.master);
+      osc.start(now);
+      osc.stop(now + dur + 0.02);
+    },
+    startOST() {
+      if (this.ostTimer) return;
+      // Hypnotic alien Lydian / whole-tone scale
+      const scale = [261.63, 293.66, 329.63, 369.99, 392.00, 440.00, 493.88, 523.25];
+      const bass = [130.81, 130.81, 146.83, 185.00, 164.81, 146.83, 123.47, 130.81];
+      this.ostTimer = setInterval(() => {
+        if (!this.ctx || this.muted || !gameStarted) return;
+        const detune = hallucinationTimer > 0 ? (Math.sin(performance.now() * 0.004) * 35) : 0;
+        const note = scale[(this.stepIdx * 3 + (this.stepIdx % 5)) % scale.length];
+        this.tone(note + detune, 0.22, 'square', 0.05);
+        if (this.stepIdx % 2 === 0) {
+          this.tone(bass[(this.stepIdx / 2) % bass.length] + detune * 0.4, 0.42, 'triangle', 0.09);
+        }
+        if (this.stepIdx % 4 === 3) {
+          this.tone(note * 1.5 - detune * 0.5, 0.3, 'sine', 0.06);
+        }
+        this.stepIdx++;
+      }, 340);
+    },
+    playMob(mobType, event) {
+      if (!this.ctx || this.muted) return;
+      if (mobType === 'infester') {
+        if (event === 'step') this.tone(420, 0.04, 'square', 0.06, 260);
+        if (event === 'idle') this.tone(680, 0.14, 'sawtooth', 0.08, 420);
+        if (event === 'hurt') this.tone(240, 0.18, 'sawtooth', 0.18, 90);
+        if (event === 'death') this.tone(360, 0.45, 'sawtooth', 0.2, 55);
+      } else if (mobType === 'fiester') {
+        if (event === 'step') this.tone(900, 0.03, 'square', 0.04, 1100);
+        if (event === 'idle') this.tone(1100, 0.09, 'sawtooth', 0.06, 1380);
+        if (event === 'hurt') this.tone(760, 0.1, 'square', 0.12, 420);
+        if (event === 'death') this.tone(820, 0.22, 'square', 0.14, 180);
+      } else if (mobType === 'aulerized') {
+        if (event === 'step') this.tone(95, 0.09, 'triangle', 0.09, 55);
+        if (event === 'idle') this.tone(130, 0.35, 'sawtooth', 0.08, 95);
+        if (event === 'hurt') this.tone(190, 0.18, 'sawtooth', 0.16, 110);
+        if (event === 'death') this.tone(160, 0.5, 'sawtooth', 0.18, 45);
+      } else if (mobType === 'baah') {
+        if (event === 'step') this.tone(320, 0.04, 'triangle', 0.05, 240);
+        if (event === 'idle') this.tone(420, 0.22, 'triangle', 0.1, 360);
+        if (event === 'hurt') this.tone(620, 0.2, 'square', 0.13, 460);
+        if (event === 'death') this.tone(390, 0.35, 'triangle', 0.14, 180);
+      } else if (mobType === 'juhaloo') {
+        if (event === 'step') this.tone(70, 0.16, 'triangle', 0.12, 42);
+        if (event === 'idle') this.tone(180, 0.9, 'sine', 0.15, 290);
+        if (event === 'hurt') this.tone(240, 0.4, 'sawtooth', 0.16, 130);
+        if (event === 'death') this.tone(260, 1.0, 'sine', 0.18, 90);
+      }
+    },
+    sfx(name) {
+      if (!this.ctx || this.muted) return;
+      if (name === 'break') this.tone(180, 0.09, 'square', 0.14, 70);
+      if (name === 'place') this.tone(240, 0.07, 'triangle', 0.14, 340);
+      if (name === 'pickup') this.tone(560, 0.1, 'sine', 0.14, 880);
+      if (name === 'craft') this.tone(440, 0.15, 'square', 0.12, 660);
+      if (name === 'dash') this.tone(520, 0.2, 'sawtooth', 0.16, 140);
+      if (name === 'wand') this.tone(920, 0.18, 'sine', 0.15, 380);
+      if (name === 'freeze') this.tone(1200, 0.32, 'sine', 0.18, 660);
+      if (name === 'tar') this.tone(85, 0.22, 'sawtooth', 0.12, 48);
+      if (name === 'hurt') this.tone(170, 0.18, 'sawtooth', 0.22, 65);
+    }
+  };
+
+  // =========================================================================
+  // THREE.JS RENDERER & SCENE
+  // =========================================================================
+  const canvas = document.getElementById('game-canvas');
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer.setClearColor(0x0d0718);
+
+  const scene = new THREE.Scene();
+  scene.fog = new THREE.FogExp2(0x1b0f30, 0.014);
+
+  const camera = new THREE.PerspectiveCamera(72, window.innerWidth / window.innerHeight, 0.1, 220);
+
+  const ambientLight = new THREE.AmbientLight(0xd9ccff, 0.72);
+  scene.add(ambientLight);
+  const sunLight = new THREE.DirectionalLight(0xffe8b3, 0.85);
+  sunLight.position.set(50, 90, 40);
+  scene.add(sunLight);
+
+  // Cosmic Sky Dome + Aurora + Ringed Moon + Stars
+  const skyGroup = new THREE.Group();
+  scene.add(skyGroup);
+
+  const starGeo = new THREE.BufferGeometry();
+  const starPos = [];
+  for (let i = 0; i < 450; i++) {
+    const theta = Math.random() * Math.PI * 2;
+    const phi = Math.random() * Math.PI * 0.48;
+    const r = 135;
+    starPos.push(r * Math.sin(phi) * Math.cos(theta), r * Math.cos(phi) + 10, r * Math.sin(phi) * Math.sin(theta));
+  }
+  starGeo.setAttribute('position', new THREE.Float32BufferAttribute(starPos, 3));
+  skyGroup.add(new THREE.Points(starGeo, new THREE.PointsMaterial({ color: 0xffe4ff, size: 1.1 })));
+
+  // Ringed alien moon
+  const moonMesh = new THREE.Mesh(
+    new THREE.SphereGeometry(9, 12, 12),
+    new THREE.MeshBasicMaterial({ color: 0xffd7a8 })
+  );
+  moonMesh.position.set(-60, 72, -75);
+  skyGroup.add(moonMesh);
+  const ringMesh = new THREE.Mesh(
+    new THREE.RingGeometry(12, 18, 24),
+    new THREE.MeshBasicMaterial({ color: 0xff4fd8, side: THREE.DoubleSide, transparent: true, opacity: 0.45 })
+  );
+  ringMesh.position.copy(moonMesh.position);
+  ringMesh.rotation.set(1.2, 0.3, 0.2);
+  skyGroup.add(ringMesh);
+
+  // Aurora bands
+  const auroraGroup = new THREE.Group();
+  for (let i = 0; i < 3; i++) {
+    const band = new THREE.Mesh(
+      new THREE.TorusGeometry(92 - i * 10, 2.2, 6, 48, Math.PI * 1.1),
+      new THREE.MeshBasicMaterial({
+        color: i % 2 === 0 ? 0x61ffbd : 0xc04dff,
+        transparent: true,
+        opacity: 0.22
+      })
+    );
+    band.position.set(0, 58 + i * 7, 0);
+    band.rotation.x = Math.PI / 2 - 0.15;
+    band.rotation.z = i * 0.9;
+    auroraGroup.add(band);
+  }
+  skyGroup.add(auroraGroup);
+
+  // World Barrier (translucent cyan-magenta grid at edges)
+  const barrierMat = new THREE.MeshBasicMaterial({
+    color: 0xff4fd8,
+    wireframe: true,
+    transparent: true,
+    opacity: 0.16,
+    side: THREE.DoubleSide
+  });
+  const wallGeo = new THREE.PlaneGeometry(WORLD_SIZE, WORLD_HEIGHT, 16, 8);
+  const bw1 = new THREE.Mesh(wallGeo, barrierMat); bw1.position.set(WORLD_SIZE / 2, WORLD_HEIGHT / 2, 0); scene.add(bw1);
+  const bw2 = new THREE.Mesh(wallGeo, barrierMat); bw2.position.set(WORLD_SIZE / 2, WORLD_HEIGHT / 2, WORLD_SIZE); scene.add(bw2);
+  const bw3 = new THREE.Mesh(wallGeo, barrierMat); bw3.rotation.y = Math.PI / 2; bw3.position.set(0, WORLD_HEIGHT / 2, WORLD_SIZE / 2); scene.add(bw3);
+  const bw4 = new THREE.Mesh(wallGeo, barrierMat); bw4.rotation.y = Math.PI / 2; bw4.position.set(WORLD_SIZE, WORLD_HEIGHT / 2, WORLD_SIZE / 2); scene.add(bw4);
+
+  // Target block highlight wireframe
+  const targetHighlight = new THREE.LineSegments(
+    new THREE.EdgesGeometry(new THREE.BoxGeometry(1.02, 1.02, 1.02)),
+    new THREE.LineBasicMaterial({ color: 0xffe44d })
+  );
+  targetHighlight.visible = false;
+  scene.add(targetHighlight);
+
+  // =========================================================================
+  // WORLD DATA & DETERMINISTIC GENERATION
+  // =========================================================================
+  const worldBlocks = new Uint8Array(WORLD_SIZE * WORLD_HEIGHT * WORLD_SIZE);
+  const worldMeta = new Uint8Array(WORLD_SIZE * WORLD_HEIGHT * WORLD_SIZE); // rotation 0-3 or door open bit
+  const biomeGrid = new Uint8Array(WORLD_SIZE * WORLD_SIZE); // 0=Plane, 1=Sunder, 2=Peaks
+  const dirtyChunks = new Set();
+  const chunkGroups = new Array(CHUNKS_PER_SIDE * CHUNKS_PER_SIDE).fill(null);
+
+  function idx(x, y, z) {
+    return (y * WORLD_SIZE + z) * WORLD_SIZE + x;
+  }
+  function inBounds(x, y, z) {
+    return x >= 0 && x < WORLD_SIZE && y >= 0 && y < WORLD_HEIGHT && z >= 0 && z < WORLD_SIZE;
+  }
+  function getBlock(x, y, z) {
+    if (!inBounds(x, y, z)) return B.AIR;
+    return worldBlocks[idx(x, y, z)];
+  }
+  function getMeta(x, y, z) {
+    if (!inBounds(x, y, z)) return 0;
+    return worldMeta[idx(x, y, z)];
+  }
+  function setBlockRaw(x, y, z, b, meta = 0) {
+    if (!inBounds(x, y, z)) return;
+    const i = idx(x, y, z);
+    worldBlocks[i] = b;
+    worldMeta[i] = meta;
+  }
+  function getBiomeAt(x, z) {
+    const cx = Math.max(0, Math.min(WORLD_SIZE - 1, Math.floor(x)));
+    const cz = Math.max(0, Math.min(WORLD_SIZE - 1, Math.floor(z)));
+    const b = biomeGrid[cz * WORLD_SIZE + cx];
+    if (b === 1) return 'Auleric Sunder';
+    if (b === 2) return 'Auleric Peaks';
+    return 'Auleric Plane';
+  }
+  function getSurfaceY(x, z) {
+    const cx = Math.max(0, Math.min(WORLD_SIZE - 1, Math.floor(x)));
+    const cz = Math.max(0, Math.min(WORLD_SIZE - 1, Math.floor(z)));
+    for (let y = WORLD_HEIGHT - 1; y >= 1; y--) {
+      const b = getBlock(cx, y, cz);
+      if (b !== B.AIR && b !== B.TAR && b !== B.CORTEXSHROOM && b !== B.SUNDER_CORTEXSHROOM) return y;
+    }
+    return 10;
+  }
+
+  function buildGiantShroom(x, y, z, sunder = false) {
+    const stem = sunder ? B.SUNDER_CORTEXSTEM : B.CORTEXSTEM;
+    const cap = sunder ? B.SUNDER_CORTEXCAP : B.CORTEXCAP;
+    const h = 4 + Math.floor(hash2D(x, z, 33) * 3);
+    for (let i = 0; i < h; i++) setBlockRaw(x, y + i, z, stem);
+    for (let dx = -2; dx <= 2; dx++) {
+      for (let dz = -2; dz <= 2; dz++) {
+        if (Math.abs(dx) === 2 && Math.abs(dz) === 2) continue;
+        setBlockRaw(x + dx, y + h, z + dz, cap);
+      }
+    }
+    for (let dx = -1; dx <= 1; dx++) {
+      for (let dz = -1; dz <= 1; dz++) {
+        setBlockRaw(x + dx, y + h + 1, z + dz, cap);
+      }
+    }
+  }
+
+  const spawnPos = new THREE.Vector3(64.5, 16, 64.5);
+  let playerBedPos = null;
+
+  function generateWorld() {
+    worldBlocks.fill(0);
+    worldMeta.fill(0);
+
+    for (let x = 0; x < WORLD_SIZE; x++) {
+      for (let z = 0; z < WORLD_SIZE; z++) {
+        // Biome selection: keep spawn clearing (64,64) on Auleric Plane near Sunder & Peaks
+        const distSpawn = Math.hypot(x - 64, z - 64);
+        const peakNoise = fbm2D(x, z, 34, 3, 101);
+        const sunderNoise = fbm2D(x, z, 30, 2, 202);
+        let biome = 0; // Plane
+        if (distSpawn < 14) {
+          biome = 0;
+        } else if (peakNoise > 0.56 || (x > 84 && z < 56)) {
+          biome = 2; // Auleric Peaks
+        } else if (sunderNoise > 0.48 || (x < 46 && z > 72)) {
+          biome = 1; // Auleric Sunder
+        }
+        biomeGrid[z * WORLD_SIZE + x] = biome;
+
+        const baseH = Math.floor(11 + fbm2D(x, z, 28, 3, 303) * 8);
+        const h = biome === 2 ? Math.min(WORLD_HEIGHT - 8, baseH + Math.floor((peakNoise - 0.35) * 26)) : baseH;
+
+        for (let y = 0; y <= h; y++) {
+          let b = B.ASTRITE;
+          if (y === h) {
+            b = biome === 2 ? B.AULERIC_SNOW : (biome === 1 ? B.SUNDER_GRASS : B.GRASS);
+          } else if (y >= h - 3) {
+            b = B.DREAMSOIL;
+          } else if (y > 2 && hash2D(x + y * 3, z - y * 5, 404) < 0.03) {
+            b = B.PHILOSOPHY_ORE;
+          }
+          setBlockRaw(x, y, z, b);
+        }
+
+        // Tar pools in Auleric Sunder
+        if (biome === 1 && h <= 13 && hash2D(x, z, 505) < 0.45) {
+          setBlockRaw(x, h, z, B.TAR);
+        }
+
+        // Black Ice crystal clusters in Peaks
+        if (biome === 2 && hash2D(x, z, 606) < 0.04) {
+          const ch = 1 + Math.floor(hash2D(x, z, 607) * 3);
+          for (let i = 1; i <= ch; i++) setBlockRaw(x, h + i, z, B.BLACK_ICE);
+        }
+
+        // Small & Giant Cortexshrooms
+        if ((biome === 0 || biome === 1) && getBlock(x, h, z) !== B.TAR) {
+          const r = hash2D(x, z, 707);
+          if (r < 0.025) {
+            setBlockRaw(x, h + 1, z, biome === 1 ? B.SUNDER_CORTEXSHROOM : B.CORTEXSHROOM);
+          } else if (r > 0.992 && x > 4 && x < WORLD_SIZE - 4 && z > 4 && z < WORLD_SIZE - 4) {
+            buildGiantShroom(x, h + 1, z, biome === 1);
+          }
+        }
+      }
+    }
+
+    // World Spawn Shrine Clearing (64,64)
+    const sy = getSurfaceY(64, 64);
+    spawnPos.set(64.5, sy + 2.2, 64.5);
+    setBlockRaw(66, sy + 1, 64, B.WORKBENCH);
+    setBlockRaw(61, sy + 1, 62, B.PHILOSOPHY_ORE);
+    setBlockRaw(62, sy + 1, 62, B.ASTRITE);
+    buildGiantShroom(59, getSurfaceY(59, 67) + 1, 67, false);
+    buildGiantShroom(69, getSurfaceY(69, 60) + 1, 60, false);
+
+    // Amethyst Geode structure (underground hollow sphere) + exposed surface crack near spawn
+    const geodes = [
+      { gx: 72, gy: Math.max(6, sy - 6), gz: 70, r: 4 },
+      { gx: 36, gy: 9, gz: 40, r: 5 },
+      { gx: 90, gy: 10, gz: 90, r: 4 }
+    ];
+    geodes.forEach(({ gx, gy, gz, r }) => {
+      for (let dx = -r - 1; dx <= r + 1; dx++) {
+        for (let dy = -r - 1; dy <= r + 1; dy++) {
+          for (let dz = -r - 1; dz <= r + 1; dz++) {
+            const d = Math.hypot(dx, dy, dz);
+            if (d < r - 1) setBlockRaw(gx + dx, gy + dy, gz + dz, B.AIR);
+            else if (d < r) setBlockRaw(gx + dx, gy + dy, gz + dz, B.AMETHYST_BLOCK);
+            else if (d < r + 1) setBlockRaw(gx + dx, gy + dy, gz + dz, B.ASTRITE);
+          }
+        }
+      }
+      // Small vertical entrance shaft for discovery
+      for (let y = gy; y < WORLD_HEIGHT - 1; y++) {
+        if (getBlock(gx, y, gz) === B.AIR && y > gy + r + 2) break;
+        setBlockRaw(gx, y, gz, B.AIR);
+      }
+    });
+
+    // Rare Infester Pod structure in Auleric Sunder
+    const px = 34, pz = 88;
+    const py = getSurfaceY(px, pz);
+    for (let dx = -3; dx <= 3; dx++) {
+      for (let dy = 0; dy <= 4; dy++) {
+        for (let dz = -3; dz <= 3; dz++) {
+          const d = Math.hypot(dx, dy * 1.1, dz);
+          if (d >= 2.2 && d <= 3.3 && !(dx === 0 && dy <= 2 && dz === 3)) {
+            setBlockRaw(px + dx, py + dy, pz + dz, B.SUNDER_CORTEXCAP);
+          } else if (d < 2.2 && dy > 0) {
+            setBlockRaw(px + dx, py + dy, pz + dz, B.AIR);
+          }
+        }
+      }
+    }
+
+    // Mark all chunks dirty
+    for (let cx = 0; cx < CHUNKS_PER_SIDE; cx++) {
+      for (let cz = 0; cz < CHUNKS_PER_SIDE; cz++) {
+        dirtyChunks.add(`${cx},${cz}`);
+      }
+    }
+  }
+
+  // =========================================================================
+  // CHUNK MESHING (Face-Culled, Fast Rebuild)
+  // =========================================================================
+  const DIRS = [
+    { d: [1, 0, 0], corners: [[1,0,1],[1,0,0],[1,1,0],[1,1,1]], shade: 0.86 },
+    { d: [-1, 0, 0], corners: [[0,0,0],[0,0,1],[0,1,1],[0,1,0]], shade: 0.82 },
+    { d: [0, 1, 0], corners: [[0,1,1],[1,1,1],[1,1,0],[0,1,0]], shade: 1.0 },
+    { d: [0, -1, 0], corners: [[0,0,0],[1,0,0],[1,0,1],[0,0,1]], shade: 0.65 },
+    { d: [0, 0, 1], corners: [[0,0,1],[1,0,1],[1,1,1],[0,1,1]], shade: 0.92 },
+    { d: [0, 0, -1], corners: [[1,0,0],[0,0,0],[0,1,0],[1,1,0]], shade: 0.78 }
+  ];
+
+  const matCache = {};
+  function getBlockMat(b) {
+    if (matCache[b]) return matCache[b];
+    const tex = BLOCK_TEX[b] || BLOCK_TEX[B.ASTRITE];
+    const opts = {
+      map: tex,
+      vertexColors: false,
+      transparent: b === B.TAR || b === B.BLACK_ICE || b === B.FROZEN_STATUE || b === B.CORTEXSHROOM || b === B.SUNDER_CORTEXSHROOM,
+      opacity: b === B.TAR ? 0.88 : (b === B.BLACK_ICE || b === B.FROZEN_STATUE ? 0.78 : 1.0)
+    };
+    if (b === B.SUNDER_CORTEXSTEM || b === B.SUNDER_CORTEXCAP) {
+      opts.emissive = new THREE.Color(0x6c19b8);
+      opts.emissiveIntensity = 0.75;
+    }
+    if (b === B.TAR) opts.side = THREE.DoubleSide;
+    matCache[b] = new THREE.MeshLambertMaterial(opts);
+    return matCache[b];
+  }
+
+  function rebuildChunk(cx, cz) {
+    const keyIdx = cz * CHUNKS_PER_SIDE + cx;
+    if (chunkGroups[keyIdx]) {
+      scene.remove(chunkGroups[keyIdx]);
+      chunkGroups[keyIdx].traverse(obj => {
+        if (obj.geometry) obj.geometry.dispose();
+      });
+    }
+    const group = new THREE.Group();
+    const buckets = {}; // blockId -> { pos, uv, idx }
+
+    const x0 = cx * CHUNK_SIZE, z0 = cz * CHUNK_SIZE;
+    for (let x = x0; x < x0 + CHUNK_SIZE; x++) {
+      for (let z = z0; z < z0 + CHUNK_SIZE; z++) {
+        for (let y = 0; y < WORLD_HEIGHT; y++) {
+          const b = getBlock(x, y, z);
+          if (b === B.AIR) continue;
+          const def = BLOCK_DEF[b];
+          if (def.cross) {
+            // Simple cross-billboard mesh for small mushrooms
+            if (!buckets[b]) buckets[b] = { pos: [], uv: [], idx: [] };
+            const bk = buckets[b];
+            const pushQuad = (a, c, d, e) => {
+              const base = bk.pos.length / 3;
+              bk.pos.push(...a, ...c, ...d, ...e);
+              bk.uv.push(0,0, 1,0, 1,1, 0,1);
+              bk.idx.push(base, base+1, base+2, base, base+2, base+3);
+            };
+            pushQuad([x+0.15,y,z+0.15],[x+0.85,y,z+0.85],[x+0.85,y+0.85,z+0.85],[x+0.15,y+0.85,z+0.15]);
+            pushQuad([x+0.85,y,z+0.15],[x+0.15,y,z+0.85],[x+0.15,y+0.85,z+0.85],[x+0.85,y+0.85,z+0.15]);
+            continue;
+          }
+
+          if (!buckets[b]) buckets[b] = { pos: [], uv: [], idx: [] };
+          const bk = buckets[b];
+          const topY = (b === B.ASTRITE_SLAB || b === B.CORTEX_SLAB || b === B.BULLAFOOBLE || b === B.AULERIC_BED) ? 0.5 : (b === B.TAR ? 0.85 : 1.0);
+
+          for (const dir of DIRS) {
+            const nx = x + dir.d[0], ny = y + dir.d[1], nz = z + dir.d[2];
+            const nb = getBlock(nx, ny, nz);
+            const ndef = BLOCK_DEF[nb];
+            if (nb !== B.AIR && !ndef.transparent && b !== B.TAR) continue;
+            if (b === B.TAR && nb === B.TAR) continue;
+            const base = bk.pos.length / 3;
+            for (const c of dir.corners) {
+              bk.pos.push(x + c[0], y + c[1] * topY, z + c[2]);
+            }
+            bk.uv.push(0,0, 1,0, 1,1, 0,1);
+            bk.idx.push(base, base+1, base+2, base, base+2, base+3);
+          }
+        }
+      }
+    }
+
+    for (const [bStr, bk] of Object.entries(buckets)) {
+      const b = Number(bStr);
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(bk.pos, 3));
+      geo.setAttribute('uv', new THREE.Float32BufferAttribute(bk.uv, 2));
+      geo.setIndex(bk.idx);
+      geo.computeVertexNormals();
+      const mesh = new THREE.Mesh(geo, getBlockMat(b));
+      group.add(mesh);
+    }
+
+    scene.add(group);
+    chunkGroups[keyIdx] = group;
+  }
+
+  function markChunkDirty(x, z) {
+    const cx = Math.floor(x / CHUNK_SIZE), cz = Math.floor(z / CHUNK_SIZE);
+    for (let dx = -1; dx <= 1; dx++) {
+      for (let dz = -1; dz <= 1; dz++) {
+        const ncx = cx + dx, ncz = cz + dz;
+        if (ncx >= 0 && ncx < CHUNKS_PER_SIDE && ncz >= 0 && ncz < CHUNKS_PER_SIDE) {
+          dirtyChunks.add(`${ncx},${ncz}`);
+        }
+      }
+    }
+  }
+
+  function setWorldBlock(x, y, z, b, meta = 0, broadcast = true) {
+    if (!inBounds(x, y, z)) return;
+    setBlockRaw(x, y, z, b, meta);
+    markChunkDirty(x, z);
+    if (broadcast) netBroadcast({ t: 'block', x, y, z, b, m: meta });
+  }
+
+  // =========================================================================
+  // PLAYER STATE, INVENTORY, EQUIPMENT & CONTROLS
+  // =========================================================================
+  const player = {
+    pos: spawnPos.clone(),
+    vel: new THREE.Vector3(),
+    yaw: 0,
+    pitch: 0,
+    hp: 20,
+    maxHp: 20,
+    onGround: false,
+    sittingAt: null,
+    ridingMobId: null,
+    dashCd: 0,
+    name: `Aulerian_${Math.floor(1000 + Math.random() * 8999)}`,
+    selected: 0,
+    inv: new Array(30).fill(null), // 0-9 hotbar, 10-29 pack
+    equip: { armor: null, artifact: null, talisman: null },
+    unlockedItems: new Set()
+  };
+
+  function giveStarterKit() {
+    addItem('cortpickaxe', 1);
+    addItem('cortword', 1);
+    addItem('cortexrod', 4);
+    addItem('cortexplanks', 8);
+    addItem('black_ice_crystal', 2);
+    addItem('amethyst_wand', 1);
+    addItem('cooked_cortexshroom', 1);
+  }
+
+  function addItem(id, qty = 1) {
+    if (!ITEMS[id]) return false;
+    player.unlockedItems.add(id);
+    const maxStack = ITEMS[id].tool || ITEMS[id].equip || id === 'amethyst_wand' ? 1 : 64;
+    // Try stacking first
+    for (let i = 0; i < 30 && qty > 0; i++) {
+      const s = player.inv[i];
+      if (s && s.id === id && s.qty < maxStack) {
+        const take = Math.min(maxStack - s.qty, qty);
+        s.qty += take;
+        qty -= take;
+      }
+    }
+    // Empty slot
+    for (let i = 0; i < 30 && qty > 0; i++) {
+      if (!player.inv[i]) {
+        const take = Math.min(maxStack, qty);
+        player.inv[i] = { id, qty: take };
+        qty -= take;
+      }
+    }
+    renderHotbar();
+    return qty === 0;
+  }
+
+  function countItem(id) {
+    let total = 0;
+    for (const s of player.inv) if (s && s.id === id) total += s.qty;
+    return total;
+  }
+
+  function consumeItem(id, qty = 1) {
+    for (let i = 0; i < 30 && qty > 0; i++) {
+      const s = player.inv[i];
+      if (s && s.id === id) {
+        const take = Math.min(s.qty, qty);
+        s.qty -= take;
+        qty -= take;
+        if (s.qty <= 0) player.inv[i] = null;
+      }
+    }
+    renderHotbar();
+  }
+
+  function damagePlayer(amount) {
+    if (amount <= 0) return;
+    if (player.equip.armor === 'philosophy_armor') {
+      amount = Math.max(1, amount - (ITEMS.philosophy_armor.protection || 1));
+    }
+    player.hp = Math.max(0, player.hp - amount);
+    AudioSys.sfx('hurt');
+    const flash = document.getElementById('damage-flash');
+    flash.style.opacity = '1';
+    setTimeout(() => { flash.style.opacity = '0'; }, 160);
+    renderHearts();
+    if (player.hp <= 0) handlePlayerDeath();
+  }
+
+  function handlePlayerDeath() {
+    showToast('YOU DIED! Half your items dropped.');
+    // Randomly drop half of inventory stacks
+    const nonEmpty = [];
+    for (let i = 0; i < 30; i++) if (player.inv[i]) nonEmpty.push(i);
+    nonEmpty.sort(() => Math.random() - 0.5);
+    const dropCount = Math.floor(nonEmpty.length / 2);
+    for (let k = 0; k < dropCount; k++) {
+      const i = nonEmpty[k];
+      const s = player.inv[i];
+      spawnDrop(s.id, s.qty, player.pos.x, player.pos.y + 0.5, player.pos.z, true);
+      player.inv[i] = null;
+    }
+    player.hp = player.maxHp;
+    player.sittingAt = null;
+    player.ridingMobId = null;
+    const dest = playerBedPos ? playerBedPos : spawnPos;
+    player.pos.copy(dest);
+    player.vel.set(0, 0, 0);
+    renderHearts();
+    renderHotbar();
+  }
+
+  // =========================================================================
+  // DROPPED ITEMS (Physics, 0.5s pickup delay, indestructible)
+  // =========================================================================
+  const drops = [];
+  let dropSeq = 1;
+
+  function spawnDrop(itemId, qty, x, y, z, broadcast = false) {
+    const id = `${player.name}_${Date.now()}_${dropSeq++}`;
+    const mat = new THREE.MeshBasicMaterial({ map: texFromSprite(itemId), transparent: true, side: THREE.DoubleSide });
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.32, 0.32), mat);
+    mesh.position.set(x, y, z);
+    scene.add(mesh);
+    const d = {
+      id, itemId, qty,
+      pos: new THREE.Vector3(x, y, z),
+      vel: new THREE.Vector3((Math.random() - 0.5) * 2.2, 3.2, (Math.random() - 0.5) * 2.2),
+      spawnTime: performance.now(),
+      mesh
+    };
+    drops.push(d);
+    if (broadcast) netBroadcast({ t: 'drop', id, itemId, qty, x, y, z });
+  }
+
+  const spriteTexCache = {};
+  function texFromSprite(itemId) {
+    if (spriteTexCache[itemId]) return spriteTexCache[itemId];
+    const url = ITEM_SPRITES[itemId];
+    const img = new Image();
+    img.src = url || ITEM_SPRITES.astrite;
+    const tex = new THREE.Texture(img);
+    tex.magFilter = THREE.NearestFilter;
+    tex.minFilter = THREE.NearestFilter;
+    img.onload = () => { tex.needsUpdate = true; };
+    spriteTexCache[itemId] = tex;
+    return tex;
+  }
+
+  // =========================================================================
+  // MOBS (Infester, Fiester, Aulerized, Baah, Juhaloo)
+  // =========================================================================
+  const mobs = [];
+  const latchedFiesters = new Map(); // fiesterId -> { parentId, el }
+  let mobSeq = 1;
+
+  function createMobMesh(type) {
+    const g = new THREE.Group();
+    const box = (w, h, d, color, x, y, z) => {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshLambertMaterial({ color }));
+      m.position.set(x, y, z);
+      g.add(m);
+      return m;
+    };
+    if (type === 'infester') {
+      box(1.1, 0.65, 1.3, 0x4b2ea3, 0, 0.55, 0);
+      box(0.55, 0.45, 0.55, 0x7a42ff, 0, 0.6, 0.78);
+      for (const sx of [-0.65, 0.65]) for (const sz of [-0.45, 0, 0.45]) box(0.18, 0.5, 0.18, 0x2a57a8, sx, 0.25, sz);
+    } else if (type === 'fiester') {
+      box(0.32, 0.24, 0.38, 0x6f42ff, 0, 0.2, 0);
+      box(0.55, 0.06, 0.18, 0xc29eff, 0, 0.36, 0);
+    } else if (type === 'aulerized') {
+      box(0.5, 0.7, 0.3, 0x4f6e59, 0, 0.95, 0);
+      box(0.45, 0.45, 0.45, 0x699473, 0, 1.55, 0);
+      box(0.18, 0.6, 0.18, 0x4f6e59, -0.35, 0.95, 0.15);
+      box(0.18, 0.6, 0.18, 0x4f6e59, 0.35, 0.95, 0.15);
+      box(0.2, 0.6, 0.2, 0x35404a, -0.14, 0.3, 0);
+      box(0.2, 0.6, 0.2, 0x35404a, 0.14, 0.3, 0);
+    } else if (type === 'baah') {
+      const body = box(0.65, 0.5, 0.85, 0xffd1f0, 0, 0.5, 0);
+      body.name = 'wool';
+      box(0.38, 0.34, 0.38, 0x734b6b, 0, 0.62, 0.52);
+      for (const sx of [-0.24, 0.24]) for (const sz of [-0.32, 0, 0.32]) box(0.12, 0.35, 0.12, 0x5c3c55, sx, 0.18, sz);
+    } else if (type === 'juhaloo') {
+      box(1.3, 1.0, 1.9, 0xffc873, 0, 1.6, 0);
+      box(0.48, 2.3, 0.48, 0xffb347, 0, 2.8, 0.78);
+      box(0.65, 0.55, 0.9, 0xffe0a3, 0, 4.0, 0.95);
+      for (const sx of [-0.45, 0.45]) for (const sz of [-0.65, 0.65]) box(0.28, 1.2, 0.28, 0xd49435, sx, 0.6, sz);
+      // Wings
+      const lw = box(2.4, 0.14, 1.2, 0xff8fd6, -1.6, 2.1, -0.1); lw.name = 'lwing';
+      const rw = box(2.4, 0.14, 1.2, 0xff8fd6, 1.6, 2.1, -0.1); rw.name = 'rwing';
+    }
+    // Sigil outline box (shown when Philosophical Sigil equipped & hostile)
+    const outline = new THREE.LineSegments(
+      new THREE.EdgesGeometry(new THREE.BoxGeometry(type === 'juhaloo' ? 1.8 : 1.1, type === 'juhaloo' ? 4.2 : 1.6, type === 'juhaloo' ? 2.2 : 1.2)),
+      new THREE.LineBasicMaterial({ color: 0xff8800, transparent: true, opacity: 0 })
+    );
+    outline.position.y = type === 'juhaloo' ? 2.0 : 0.8;
+    outline.name = 'outline';
+    g.add(outline);
+    return g;
+  }
+
+  const MOB_STATS = {
+    infester: { name: 'Infester', hp: 15, hostile: true, speed: 2.2, radius: 0.9 },
+    fiester: { name: 'Fiester', hp: 2, hostile: true, speed: 4.5, radius: 0.4 },
+    aulerized: { name: 'Aulerized', hp: 7, hostile: true, speed: 1.8, radius: 0.6 },
+    baah: { name: 'Baah', hp: 4, hostile: false, speed: 2.4, radius: 0.6 },
+    juhaloo: { name: 'Juhaloo', hp: 30, hostile: false, speed: 1.9, radius: 1.2 }
+  };
+
+  function spawnMob(type, x, z, parentId = null, customId = null) {
+    const st = MOB_STATS[type];
+    const y = getSurfaceY(x, z) + 1.05;
+    const mesh = createMobMesh(type);
+    mesh.position.set(x, y, z);
+    scene.add(mesh);
+
+    const label = document.createElement('div');
+    label.className = 'mob-label';
+    label.innerHTML = `<span style="color:${st.hostile ? '#ff8282' : '#ffe44d'}">${st.name}</span><div class="mob-hp-bg"><div class="mob-hp-fill"></div></div>`;
+    document.getElementById('world-labels').appendChild(label);
+
+    const mob = {
+      id: customId || `${type}_${mobSeq++}`,
+      type,
+      name: st.name,
+      hp: st.hp,
+      maxHp: st.hp,
+      hostile: st.hostile,
+      pos: new THREE.Vector3(x, y, z),
+      vel: new THREE.Vector3(),
+      yaw: Math.random() * Math.PI * 2,
+      wool: type === 'baah',
+      woolTimer: 0,
+      saddled: false,
+      parentId,
+      attackCd: 0,
+      soundTimer: 2 + Math.random() * 5,
+      panicTimer: 0,
+      mesh,
+      label
+    };
+    mobs.push(mob);
+    return mob;
+  }
+
+  function populateMobs() {
+    // Baah herd near spawn
+    for (let i = 0; i < 4; i++) spawnMob('baah', 56 + i * 2.5, 56 + (i % 2) * 3);
+    // Rare majestic Juhaloo
+    spawnMob('juhaloo', 76, 54);
+    spawnMob('juhaloo', 48, 42);
+    // Infester inside Sunder Pod + Aulerized in Sunder
+    spawnMob('infester', 34, 88);
+    spawnMob('infester', 24, 96);
+    spawnMob('aulerized', 28, 82);
+    spawnMob('aulerized', 38, 96);
+  }
+
+  function damageMob(mob, amount) {
+    if (!mob || mob.hp <= 0) return;
+    if (mob.type === 'baah' && mob.wool) {
+      // First hit shears wool with 0 damage
+      mob.wool = false;
+      mob.woolTimer = 30;
+      const w = mob.mesh.getObjectByName('wool');
+      if (w) w.scale.set(0.7, 0.7, 0.7);
+      spawnDrop('baahfluff', 1, mob.pos.x, mob.pos.y + 0.6, mob.pos.z, true);
+      AudioSys.playMob('baah', 'hurt');
+      // Panic herd
+      for (const other of mobs) {
+        if (other.type === 'baah' && other.pos.distanceTo(mob.pos) < 16) other.panicTimer = 5;
+      }
+      return;
+    }
+
+    mob.hp -= amount;
+    AudioSys.playMob(mob.type, mob.hp <= 0 ? 'death' : 'hurt');
+
+    // Infester spawns 1-2 Fiesters when hit
+    if (mob.type === 'infester' && mob.hp > 0) {
+      const existing = mobs.filter(m => m.parentId === mob.id).length;
+      if (existing < 5) {
+        const count = Math.min(5 - existing, 1 + Math.floor(Math.random() * 2));
+        for (let i = 0; i < count; i++) {
+          spawnMob('fiester', mob.pos.x + (Math.random() - 0.5) * 2, mob.pos.z + (Math.random() - 0.5) * 2, mob.id);
+        }
+      }
+    }
+
+    if (mob.hp <= 0) {
+      killMob(mob);
+    }
+  }
+
+  function killMob(mob) {
+    scene.remove(mob.mesh);
+    mob.label.remove();
+    const idxM = mobs.indexOf(mob);
+    if (idxM >= 0) mobs.splice(idxM, 1);
+
+    // If Infester dies, clear all linked Fiesters including latched HUD ones
+    if (mob.type === 'infester') {
+      for (let i = mobs.length - 1; i >= 0; i--) {
+        if (mobs[i].parentId === mob.id) {
+          scene.remove(mobs[i].mesh);
+          mobs[i].label.remove();
+          mobs.splice(i, 1);
+        }
+      }
+      for (const [fid, info] of latchedFiesters.entries()) {
+        if (info.parentId === mob.id) {
+          info.el.remove();
+          latchedFiesters.delete(fid);
+        }
+      }
+      showToast('Infester slain! Linked Fiesters vanished.');
+    }
+  }
+
+  function latchFiesterToScreen(mob) {
+    const el = document.createElement('div');
+    el.className = 'latched-fiester';
+    el.style.left = `${15 + Math.random() * 68}%`;
+    el.style.top = `${15 + Math.random() * 62}%`;
+    el.innerHTML = `<svg viewBox="0 0 16 16" width="100%" height="100%"><rect x="4" y="6" width="8" height="5" fill="#6f42ff"/><rect x="2" y="4" width="12" height="2" fill="#d4b5ff"/><rect x="5" y="7" width="2" height="2" fill="#ffe44d"/><rect x="9" y="7" width="2" height="2" fill="#ffe44d"/></svg>`;
+    document.getElementById('fiester-overlay').appendChild(el);
+    latchedFiesters.set(mob.id, { parentId: mob.parentId, el });
+    scene.remove(mob.mesh);
+    mob.label.remove();
+    const i = mobs.indexOf(mob);
+    if (i >= 0) mobs.splice(i, 1);
+    showToast('A Fiester latched on! Kill its Infester!');
+  }
+
+  // =========================================================================
+  // AMETHYST WAND PROJECTILES & HALLUCINATION SKY CREATURES
+  // =========================================================================
+  const projectiles = [];
+  const halluCreatures = [];
+  let hallucinationTimer = 0;
+
+  function fireAmethystProjectile() {
+    AudioSys.sfx('wand');
+    const dir = new THREE.Vector3();
+    camera.getWorldDirection(dir);
+    const mesh = new THREE.Mesh(
+      new THREE.SphereGeometry(0.18, 6, 6),
+      new THREE.MeshBasicMaterial({ color: 0xe066ff })
+    );
+    mesh.position.copy(camera.position).addScaledVector(dir, 0.9);
+    scene.add(mesh);
+    projectiles.push({ mesh, vel: dir.multiplyScalar(22), life: 2.5 });
+  }
+
+  function triggerHallucination() {
+    hallucinationTimer = 25;
+    document.getElementById('hallucination-overlay').style.display = 'block';
+    showToast('Your vision warps... Look at the sky!');
+    for (let i = 0; i < 6; i++) {
+      const m = new THREE.Mesh(
+        new THREE.BoxGeometry(2.2, 0.6, 1.0),
+        new THREE.MeshBasicMaterial({ color: new THREE.Color().setHSL(i / 6, 1, 0.6), transparent: true, opacity: 0.78 })
+      );
+      m.position.set(player.pos.x + (Math.random() - 0.5) * 40, player.pos.y + 18 + Math.random() * 14, player.pos.z + (Math.random() - 0.5) * 40);
+      scene.add(m);
+      halluCreatures.push({ mesh: m, angle: i * 1.1, rad: 18 + i * 4 });
+    }
+  }
+
+  // =========================================================================
+  // MULTIPLAYER SYNC (BroadcastChannel local fallback + clean status)
+  // =========================================================================
+  const remotePlayers = new Map();
+  let bc = null;
+  let connStatusText = 'Local (Multi-tab Sync)';
+
+  function initMultiplayer() {
+    try {
+      if ('BroadcastChannel' in window) {
+        bc = new BroadcastChannel(REALM_ID);
+        bc.onmessage = (ev) => handleNetMsg(ev.data);
+      }
+      document.getElementById('hud-conn').textContent = `REALM: ${connStatusText}`;
+      document.getElementById('pause-conn-status').textContent = connStatusText;
+    } catch (e) {
+      connStatusText = 'Offline';
+    }
+  }
+
+  function netBroadcast(msg) {
+    if (!bc) return;
+    try { bc.postMessage({ ...msg, from: player.name }); } catch (_) {}
+  }
+
+  function handleNetMsg(msg) {
+    if (!msg || msg.from === player.name) return;
+    if (msg.t === 'pos') {
+      let rp = remotePlayers.get(msg.from);
+      if (!rp) {
+        const g = new THREE.Group();
+        const body = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.75, 0.35), new THREE.MeshLambertMaterial({ color: 0xff4fd8 }));
+        body.position.y = 0.95; g.add(body);
+        const head = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.45, 0.45), new THREE.MeshLambertMaterial({ color: 0xffe44d }));
+        head.position.y = 1.55; g.add(head);
+        scene.add(g);
+        rp = { mesh: g, lastSeen: performance.now() };
+        remotePlayers.set(msg.from, rp);
+      }
+      rp.mesh.position.set(msg.x, msg.y - 1.55, msg.z);
+      rp.mesh.rotation.y = msg.yaw;
+      rp.lastSeen = performance.now();
+    } else if (msg.t === 'block') {
+      setWorldBlock(msg.x, msg.y, msg.z, msg.b, msg.m, false);
+    } else if (msg.t === 'drop') {
+      spawnDrop(msg.itemId, msg.qty, msg.x, msg.y, msg.z, false);
+    }
+  }
+
+  // =========================================================================
+  // RAYCASTING, BREAKING, PLACING & INTERACTION
+  // =========================================================================
+  function raycastBlock(maxDist = 6.0) {
+    const dir = new THREE.Vector3();
+    camera.getWorldDirection(dir);
+    const origin = camera.position.clone();
+    const step = 0.08;
+    let lastAir = null;
+    for (let t = 0; t <= maxDist; t += step) {
+      const p = origin.clone().addScaledVector(dir, t);
+      const bx = Math.floor(p.x), by = Math.floor(p.y), bz = Math.floor(p.z);
+      const b = getBlock(bx, by, bz);
+      if (b !== B.AIR && b !== B.TAR) {
+        return { x: bx, y: by, z: bz, b, placePos: lastAir };
+      }
+      lastAir = { x: bx, y: by, z: bz };
+    }
+    return null;
+  }
+
+  function raycastMob(maxDist = 5.5) {
+    const dir = new THREE.Vector3();
+    camera.getWorldDirection(dir);
+    let best = null, bestDist = maxDist;
+    for (const m of mobs) {
+      const center = m.pos.clone().add(new THREE.Vector3(0, 0.8, 0));
+      const toMob = center.sub(camera.position);
+      const proj = toMob.dot(dir);
+      if (proj < 0 || proj > bestDist) continue;
+      const perp = toMob.clone().addScaledVector(dir, -proj).length();
+      if (perp < (MOB_STATS[m.type].radius + 0.35)) {
+        best = m;
+        bestDist = proj;
+      }
+    }
+    return best;
+  }
+
+  let miningTarget = null;
+  let miningProgress = 0;
+  let isLeftDown = false;
+
+  function performRightClick() {
+    if (!gameStarted || modalOpen) return;
+    const held = player.inv[player.selected];
+    const hitMob = raycastMob(5.0);
+
+    // Mob interactions: Black Ice Crystal, Auleric Saddle, Juhaloo mount
+    if (hitMob) {
+      if (held && held.id === 'black_ice_crystal') {
+        const bx = Math.floor(hitMob.pos.x), by = Math.floor(hitMob.pos.y), bz = Math.floor(hitMob.pos.z);
+        setWorldBlock(bx, by, bz, B.FROZEN_STATUE, 0, true);
+        killMob(hitMob);
+        consumeItem('black_ice_crystal', 1);
+        AudioSys.sfx('freeze');
+        showToast('Mob frozen into a decorative statue!');
+        return;
+      }
+      if (hitMob.type === 'juhaloo') {
+        if (held && held.id === 'auleric_saddle' && !hitMob.saddled) {
+          hitMob.saddled = true;
+          consumeItem('auleric_saddle', 1);
+          showToast('Juhaloo saddled! Right-click again to ride.');
+          return;
+        }
+        if (hitMob.saddled) {
+          player.ridingMobId = hitMob.id;
+          document.getElementById('glide-banner').style.display = 'block';
+          return;
+        }
+      }
+    }
+
+    // Item use: Amethyst Wand, Cooked Cortexshroom
+    if (held && held.id === 'amethyst_wand') {
+      fireAmethystProjectile();
+      return;
+    }
+    if (held && held.id === 'cooked_cortexshroom') {
+      consumeItem('cooked_cortexshroom', 1);
+      triggerHallucination();
+      return;
+    }
+
+    // Block interactions
+    const hit = raycastBlock(6.0);
+    if (!hit) return;
+    if (hit.b === B.WORKBENCH) {
+      openWorkbench();
+      return;
+    }
+    if (hit.b === B.BULLAFOOBLE) {
+      player.sittingAt = new THREE.Vector3(hit.x + 0.5, hit.y + 1.45, hit.z + 0.5);
+      document.getElementById('sit-banner').style.display = 'block';
+      return;
+    }
+    if (hit.b === B.AULERIC_BED) {
+      playerBedPos = new THREE.Vector3(hit.x + 0.5, hit.y + 1.6, hit.z + 0.5);
+      showToast('Respawn point set at Auleric Bed!');
+      return;
+    }
+    if (hit.b === B.CORTEX_DOOR) {
+      const m = getMeta(hit.x, hit.y, hit.z);
+      setWorldBlock(hit.x, hit.y, hit.z, B.CORTEX_DOOR, m ^ 4, true);
+      AudioSys.sfx('place');
+      return;
+    }
+
+    // Place block
+    if (held && ITEMS[held.id] && ITEMS[held.id].block && hit.placePos) {
+      const { x, y, z } = hit.placePos;
+      if (inBounds(x, y, z)) {
+        const px = Math.floor(player.pos.x), py = Math.floor(player.pos.y), pz = Math.floor(player.pos.z);
+        if (x === px && z === pz && (y === py || y === py - 1)) return;
+        const rot = Math.floor(((player.yaw / (Math.PI / 2)) + 4.5) % 4);
+        setWorldBlock(x, y, z, ITEMS[held.id].block, rot, true);
+        consumeItem(held.id, 1);
+        AudioSys.sfx('place');
+      }
+    }
+  }
+
+  // =========================================================================
+  // UI RENDERING: HEARTS, HOTBAR, INVENTORY, WORKBENCH, TOOLTIPS
+  // =========================================================================
+  function renderHearts() {
+    const bar = document.getElementById('hearts-bar');
+    bar.innerHTML = '';
+    for (let i = 0; i < 10; i++) {
+      const val = player.hp - i * 2;
+      const fill = val >= 2 ? '#ff3366' : (val === 1 ? '#ff88a8' : '#2b2433');
+      bar.innerHTML += `<svg class="heart" viewBox="0 0 8 8"><path d="M1 1h2v1h2V1h2v3H6v1H5v1H3V5H2V4H1z" fill="${fill}" stroke="#000" stroke-width="0.6"/></svg>`;
+    }
+  }
+
+  function makeSlotHTML(s, keyHint = '') {
+    let html = keyHint ? `<span class="slot-key">${keyHint}</span>` : '';
+    if (s) {
+      html += `<img src="${ITEM_SPRITES[s.id] || ''}" alt="${s.id}"/>`;
+      if (s.qty > 1) html += `<span class="qty">${s.qty}</span>`;
+    }
+    return html;
+  }
+
+  function renderHotbar() {
+    const hb = document.getElementById('hotbar');
+    hb.innerHTML = '';
+    for (let i = 0; i < 10; i++) {
+      const d = document.createElement('div');
+      d.className = 'slot' + (player.selected === i ? ' selected' : '');
+      d.innerHTML = makeSlotHTML(player.inv[i], i === 9 ? '0' : String(i + 1));
+      d.onclick = () => { player.selected = i; renderHotbar(); showHeldName(); };
+      attachTooltip(d, () => player.inv[i] ? player.inv[i].id : null);
+      hb.appendChild(d);
+    }
+    document.getElementById('dash-bar-wrap').style.display = player.equip.artifact === 'philosophical_necklace' ? 'block' : 'none';
+  }
+
+  let heldNameTimer = null;
+  function showHeldName() {
+    const el = document.getElementById('held-item-name');
+    const s = player.inv[player.selected];
+    if (!s) { el.style.opacity = '0'; return; }
+    const def = ITEMS[s.id];
+    el.textContent = def.name;
+    el.style.color = RARITY_COLORS[def.rarity];
+    el.style.opacity = '1';
+    clearTimeout(heldNameTimer);
+    heldNameTimer = setTimeout(() => { el.style.opacity = '0'; }, 1800);
+  }
+
+  const tooltip = document.getElementById('tooltip');
+  function attachTooltip(el, getItemOrCustom) {
+    el.addEventListener('mouseenter', (e) => {
+      const val = getItemOrCustom();
+      if (!val) { tooltip.style.display = 'none'; return; }
+      if (typeof val === 'object' && val.custom) {
+        document.getElementById('tt-name').textContent = val.title;
+        document.getElementById('tt-name').style.color = '#ffe44d';
+        document.getElementById('tt-rarity').textContent = '';
+        document.getElementById('tt-desc').textContent = val.desc;
+      } else {
+        const def = ITEMS[val];
+        if (!def) return;
+        document.getElementById('tt-name').textContent = def.name;
+        document.getElementById('tt-name').style.color = RARITY_COLORS[def.rarity];
+        document.getElementById('tt-rarity').textContent = def.rarity;
+        document.getElementById('tt-rarity').style.color = RARITY_COLORS[def.rarity];
+        document.getElementById('tt-desc').textContent = def.desc;
+      }
+      tooltip.style.display = 'block';
+    });
+    el.addEventListener('mousemove', (e) => {
+      tooltip.style.left = Math.min(window.innerWidth - 250, e.clientX + 14) + 'px';
+      tooltip.style.top = Math.min(window.innerHeight - 100, e.clientY + 14) + 'px';
+    });
+    el.addEventListener('mouseleave', () => { tooltip.style.display = 'none'; });
+  }
+
+  // Exact requested equipment slot tooltips
+  attachTooltip(document.getElementById('slot-armor'), () => ({ custom: true, title: 'Armor Slot', desc: 'Armors grant defense' }));
+  attachTooltip(document.getElementById('slot-artifact'), () => ({ custom: true, title: 'Artifact Slot', desc: 'Artifacts grant toggleable abilities when pressing G' }));
+  attachTooltip(document.getElementById('slot-talisman'), () => ({ custom: true, title: 'Talisman Slot', desc: 'Talismans grant special passive effects' }));
+
+  let cursorStack = null;
+  function updateCursorUI(e) {
+    const ci = document.getElementById('cursor-item');
+    if (!cursorStack) { ci.style.display = 'none'; return; }
+    ci.style.display = 'block';
+    ci.style.left = e.clientX + 'px';
+    ci.style.top = e.clientY + 'px';
+    document.getElementById('cursor-img').src = ITEM_SPRITES[cursorStack.id] || '';
+    document.getElementById('cursor-qty').textContent = cursorStack.qty > 1 ? cursorStack.qty : '';
+  }
+  window.addEventListener('mousemove', updateCursorUI);
+
+  function renderInvGrid(containerId, start, end, refreshFn) {
+    const grid = document.getElementById(containerId);
+    grid.innerHTML = '';
+    for (let i = start; i < end; i++) {
+      const d = document.createElement('div');
+      d.className = 'slot';
+      d.innerHTML = makeSlotHTML(player.inv[i]);
+      attachTooltip(d, () => player.inv[i] ? player.inv[i].id : null);
+      d.onclick = () => {
+        const tmp = player.inv[i];
+        player.inv[i] = cursorStack;
+        cursorStack = tmp;
+        renderHotbar();
+        refreshFn();
+      };
+      grid.appendChild(d);
+    }
+  }
+
+  function renderEquipSlots() {
+    for (const slotName of ['armor', 'artifact', 'talisman']) {
+      const el = document.getElementById(`slot-${slotName}`);
+      const id = player.equip[slotName];
+      el.innerHTML = id ? `<img src="${ITEM_SPRITES[id] || ''}"/>` : '';
+      el.onclick = () => {
+        if (cursorStack && ITEMS[cursorStack.id]?.equip === slotName) {
+          const prev = player.equip[slotName];
+          player.equip[slotName] = cursorStack.id;
+          cursorStack = prev ? { id: prev, qty: 1 } : null;
+        } else if (!cursorStack && player.equip[slotName]) {
+          cursorStack = { id: player.equip[slotName], qty: 1 };
+          player.equip[slotName] = null;
+        }
+        renderEquipSlots();
+        renderHotbar();
+        drawPlayerPreview();
+      };
+    }
+  }
+
+  function drawPlayerPreview() {
+    const c = document.getElementById('player-preview-canvas');
+    const ctx = c.getContext('2d');
+    ctx.clearRect(0, 0, c.width, c.height);
+    // Head
+    ctx.fillStyle = '#ffe44d'; ctx.fillRect(42, 20, 36, 36);
+    ctx.fillStyle = '#1b1026'; ctx.fillRect(50, 32, 6, 6); ctx.fillRect(64, 32, 6, 6);
+    // Body / Armor
+    ctx.fillStyle = player.equip.armor ? '#ff8811' : '#ff4fd8';
+    ctx.fillRect(38, 58, 44, 48);
+    // Arms & Legs
+    ctx.fillStyle = '#c880eb'; ctx.fillRect(22, 58, 16, 42); ctx.fillRect(82, 58, 16, 42);
+    ctx.fillStyle = '#3d2c59'; ctx.fillRect(40, 106, 18, 34); ctx.fillRect(62, 106, 18, 34);
+  }
+
+  function renderInventoryModal() {
+    renderEquipSlots();
+    drawPlayerPreview();
+    renderInvGrid('inv-pack-grid', 10, 30, renderInventoryModal);
+    renderInvGrid('inv-hotbar-grid', 0, 10, renderInventoryModal);
+  }
+
+  const wbInputs = new Array(9).fill(null);
+  function canCraft(recipe) {
+    for (const [id, need] of Object.entries(recipe.ingredients)) {
+      if (countItem(id) < need) return false;
+    }
+    return true;
+  }
+  function renderWorkbenchModal() {
+    const book = document.getElementById('recipe-book');
+    book.innerHTML = '';
+    for (const r of RECIPES) {
+      const ok = canCraft(r);
+      const unlocked = ok || Object.keys(r.ingredients).some(k => player.unlockedItems.has(k));
+      if (!unlocked) continue;
+      const entry = document.createElement('div');
+      entry.className = 'recipe-entry' + (ok ? ' craftable' : '');
+      const ingText = Object.entries(r.ingredients).map(([k, v]) => `${v}x ${ITEMS[k].name}`).join(', ');
+      entry.innerHTML = `<img src="${ITEM_SPRITES[r.out] || ''}"/><div><div style="color:${RARITY_COLORS[ITEMS[r.out].rarity]}">${r.qty}x ${ITEMS[r.out].name}</div><div style="font-size:7px;color:#b8b0cc;">${ingText}</div></div>`;
+      entry.onclick = () => {
+        if (!canCraft(r)) { showToast('Missing ingredients!'); return; }
+        for (const [k, v] of Object.entries(r.ingredients)) consumeItem(k, v);
+        addItem(r.out, r.qty);
+        AudioSys.sfx('craft');
+        renderWorkbenchModal();
+      };
+      book.appendChild(entry);
+    }
+    const grid = document.getElementById('wb-input-grid');
+    grid.innerHTML = '';
+    for (let i = 0; i < 9; i++) {
+      const d = document.createElement('div');
+      d.className = 'slot';
+      d.innerHTML = makeSlotHTML(wbInputs[i]);
+      grid.appendChild(d);
+    }
+    renderInvGrid('wb-pack-grid', 10, 30, renderWorkbenchModal);
+    renderInvGrid('wb-hotbar-grid', 0, 10, renderWorkbenchModal);
+  }
+
+  let modalOpen = null;
+  function openModal(id) {
+    closeAllModals();
+    modalOpen = id;
+    document.getElementById(id).style.display = 'flex';
+    if (document.pointerLockElement === canvas) document.exitPointerLock();
+  }
+  function closeAllModals() {
+    modalOpen = null;
+    for (const id of ['inventory-modal', 'workbench-modal', 'pause-modal']) {
+      document.getElementById(id).style.display = 'none';
+    }
+    tooltip.style.display = 'none';
+    if (cursorStack) {
+      addItem(cursorStack.id, cursorStack.qty);
+      cursorStack = null;
+      document.getElementById('cursor-item').style.display = 'none';
+    }
+  }
+  function openInventory() { openModal('inventory-modal'); renderInventoryModal(); }
+  function openWorkbench() { openModal('workbench-modal'); renderWorkbenchModal(); }
+
+  let toastTimer = null;
+  function showToast(msg) {
+    const el = document.getElementById('toast');
+    el.textContent = msg;
+    el.style.opacity = '1';
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => { el.style.opacity = '0'; }, 2400);
+  }
+
+  // =========================================================================
+  // INPUT HANDLERS
+  // =========================================================================
+  const keys = {};
+  let gameStarted = false;
+
+  window.addEventListener('keydown', (e) => {
+    keys[e.code] = true;
+    if (!gameStarted) return;
+
+    if (e.code === 'KeyM') {
+      AudioSys.setMuted(!AudioSys.muted);
+      document.getElementById('pause-mute-btn').textContent = AudioSys.muted ? 'OFF' : 'ON';
+      document.getElementById('menu-mute').textContent = AudioSys.muted ? 'AUDIO: OFF' : 'AUDIO: ON';
+    }
+    if (e.code === 'KeyE' || e.code === 'Tab') {
+      e.preventDefault();
+      if (modalOpen) { closeAllModals(); canvas.requestPointerLock(); }
+      else openInventory();
+    }
+    if (e.code === 'Escape') {
+      if (modalOpen) { closeAllModals(); canvas.requestPointerLock(); }
+      else openModal('pause-modal');
+    }
+    if (e.code === 'KeyQ' && !modalOpen) {
+      const s = player.inv[player.selected];
+      if (s) {
+        const dir = new THREE.Vector3();
+        camera.getWorldDirection(dir);
+        spawnDrop(s.id, 1, player.pos.x + dir.x * 1.1, player.pos.y - 0.2, player.pos.z + dir.z * 1.1, true);
+        consumeItem(s.id, 1);
+      }
+    }
+    if (e.code === 'KeyG' && !modalOpen && player.equip.artifact === 'philosophical_necklace' && player.dashCd <= 0) {
+      const dir = new THREE.Vector3();
+      camera.getWorldDirection(dir);
+      dir.y = 0; dir.normalize();
+      player.vel.addScaledVector(dir, 18);
+      player.vel.y = Math.max(player.vel.y, 4);
+      player.dashCd = 2.5;
+      AudioSys.sfx('dash');
+    }
+    if (e.code === 'Space' && !modalOpen) {
+      if (player.sittingAt) {
+        player.sittingAt = null;
+        document.getElementById('sit-banner').style.display = 'none';
+      } else if (player.ridingMobId) {
+        player.vel.y = 11.5; // High jump for Juhaloo glide
+      } else if (player.onGround) {
+        player.vel.y = 7.6;
+        player.onGround = false;
+      }
+    }
+    if (e.code.startsWith('Digit') && !modalOpen) {
+      const n = Number(e.code.replace('Digit', ''));
+      player.selected = n === 0 ? 9 : n - 1;
+      renderHotbar();
+      showHeldName();
+    }
+  });
+  window.addEventListener('keyup', (e) => { keys[e.code] = false; });
+
+  window.addEventListener('wheel', (e) => {
+    if (!gameStarted || modalOpen) return;
+    player.selected = (player.selected + (e.deltaY > 0 ? 1 : 9)) % 10;
+    renderHotbar();
+    showHeldName();
+  });
+
+  window.addEventListener('mousemove', (e) => {
+    if (!gameStarted || modalOpen || document.pointerLockElement !== canvas) return;
+    player.yaw -= e.movementX * 0.0022;
+    player.pitch = Math.max(-1.45, Math.min(1.45, player.pitch - e.movementY * 0.0022));
+  });
+
+  canvas.addEventListener('mousedown', (e) => {
+    if (!gameStarted || modalOpen) return;
+    if (document.pointerLockElement !== canvas) canvas.requestPointerLock();
+    if (e.button === 0) {
+      isLeftDown = true;
+      const hitMob = raycastMob(4.8);
+      if (hitMob) {
+        const held = player.inv[player.selected];
+        const dmg = (held && ITEMS[held.id]?.damage) ? ITEMS[held.id].damage : 1;
+        damageMob(hitMob, dmg);
+      }
+    } else if (e.button === 2) {
+      performRightClick();
+    }
+  });
+  window.addEventListener('mouseup', (e) => {
+    if (e.button === 0) { isLeftDown = false; miningProgress = 0; document.getElementById('break-bar-wrap').style.display = 'none'; }
+  });
+  window.addEventListener('contextmenu', (e) => e.preventDefault());
+
+  // Menu & Modal buttons
+  document.getElementById('menu-mute').onclick = () => {
+    AudioSys.init();
+    AudioSys.setMuted(!AudioSys.muted);
+    document.getElementById('menu-mute').textContent = AudioSys.muted ? 'AUDIO: OFF' : 'AUDIO: ON';
+    document.getElementById('pause-mute-btn').textContent = AudioSys.muted ? 'OFF' : 'ON';
+  };
+  document.getElementById('join-btn').onclick = () => {
+    const customName = document.getElementById('menu-username').value.trim();
+    if (customName) player.name = customName;
+    AudioSys.init();
+    initMultiplayer();
+    document.getElementById('main-menu').style.display = 'none';
+    document.getElementById('hud').style.display = 'block';
+    gameStarted = true;
+    renderHearts();
+    renderHotbar();
+    canvas.requestPointerLock();
+  };
+  document.getElementById('close-inv-btn').onclick = () => { closeAllModals(); canvas.requestPointerLock(); };
+  document.getElementById('close-wb-btn').onclick = () => { closeAllModals(); canvas.requestPointerLock(); };
+  document.getElementById('toggle-book-btn').onclick = () => {
+    const b = document.getElementById('recipe-book');
+    b.style.display = b.style.display === 'none' ? 'flex' : 'none';
+  };
+  document.getElementById('resume-btn').onclick = () => { closeAllModals(); canvas.requestPointerLock(); };
+  document.getElementById('pause-mute-btn').onclick = () => {
+    AudioSys.setMuted(!AudioSys.muted);
+    document.getElementById('pause-mute-btn').textContent = AudioSys.muted ? 'OFF' : 'ON';
+  };
+  document.getElementById('reset-spawn-btn').onclick = () => {
+    player.pos.copy(spawnPos);
+    player.vel.set(0, 0, 0);
+    closeAllModals();
+    canvas.requestPointerLock();
+  };
+  document.getElementById('return-menu-btn').onclick = () => {
+    closeAllModals();
+    gameStarted = false;
+    document.getElementById('hud').style.display = 'none';
+    document.getElementById('main-menu').style.display = 'flex';
+  };
+
+  window.addEventListener('resize', () => {
+    camera.aspect = window.innerWidth / window.innerHeight;
+    camera.updateProjectionMatrix();
+    renderer.setSize(window.innerWidth, window.innerHeight);
+  });
+
+  // =========================================================================
+  // MAIN GAME LOOP
+  // =========================================================================
+  let lastTime = performance.now();
+  let animTime = 0;
+  let tarDamageCd = 0;
+  let netSyncTimer = 0;
+
+  function isSolid(x, y, z) {
+    const b = getBlock(Math.floor(x), Math.floor(y), Math.floor(z));
+    if (b === B.CORTEX_DOOR && (getMeta(Math.floor(x), Math.floor(y), Math.floor(z)) & 4)) return false;
+    return BLOCK_DEF[b]?.solid || false;
+  }
+
+  function updateLoop(now) {
+    requestAnimationFrame(updateLoop);
+    const dt = Math.min(0.05, (now - lastTime) / 1000);
+    lastTime = now;
+    animTime += dt;
+
+    // Animated procedural textures
+    if (Math.floor(animTime * 8) !== Math.floor((animTime - dt) * 8)) {
+      updateRainbowTexture(animTime);
+      updateTarTexture(animTime);
+    }
+
+    // Rebuild up to 2 dirty chunks per frame for smooth 60 FPS
+    let rebuilt = 0;
+    for (const key of dirtyChunks) {
+      if (rebuilt >= 2) break;
+      const [cx, cz] = key.split(',').map(Number);
+      rebuildChunk(cx, cz);
+      dirtyChunks.delete(key);
+      rebuilt++;
+    }
+
+    auroraGroup.rotation.y += dt * 0.04;
+
+    if (!gameStarted) {
+      // Main menu rotating panorama over Aulera
+      const angle = animTime * 0.12;
+      camera.position.set(64 + Math.cos(angle) * 32, 34, 64 + Math.sin(angle) * 32);
+      camera.lookAt(64, 15, 64);
+      skyGroup.position.copy(camera.position);
+      renderer.render(scene, camera);
+      return;
+    }
+
+    // Player physics & movement
+    if (player.dashCd > 0) {
+      player.dashCd = Math.max(0, player.dashCd - dt);
+      document.getElementById('dash-bar-fill').style.width = `${Math.round((1 - player.dashCd / 2.5) * 100)}%`;
+    }
+
+    if (!modalOpen) {
+      const forward = new THREE.Vector3(-Math.sin(player.yaw), 0, -Math.cos(player.yaw));
+      const right = new THREE.Vector3(Math.cos(player.yaw), 0, -Math.sin(player.yaw));
+      const move = new THREE.Vector3();
+      if (keys['KeyW']) move.add(forward);
+      if (keys['KeyS']) move.sub(forward);
+      if (keys['KeyD']) move.add(right);
+      if (keys['KeyA']) move.sub(right);
+      if (move.lengthSq() > 0) move.normalize();
+      const speed = keys['ShiftLeft'] ? 8.2 : (player.ridingMobId ? 4.4 : 5.4);
+
+      if (player.sittingAt) {
+        player.pos.copy(player.sittingAt);
+        player.vel.set(0, 0, 0);
+      } else {
+        player.vel.x = move.x * speed;
+        player.vel.z = move.z * speed;
+        const grav = (player.ridingMobId && player.vel.y < 0) ? 4.2 : 20.0; // Juhaloo majestic glide!
+        player.vel.y -= grav * dt;
+
+        // Horizontal collision
+        const nx = player.pos.x + player.vel.x * dt;
+        const nz = player.pos.z + player.vel.z * dt;
+        if (!isSolid(nx, player.pos.y - 0.5, player.pos.z) && !isSolid(nx, player.pos.y - 1.3, player.pos.z)) {
+          player.pos.x = Math.max(1.2, Math.min(WORLD_SIZE - 1.2, nx));
+        }
+        if (!isSolid(player.pos.x, player.pos.y - 0.5, nz) && !isSolid(player.pos.x, player.pos.y - 1.3, nz)) {
+          player.pos.z = Math.max(1.2, Math.min(WORLD_SIZE - 1.2, nz));
+        }
+
+        // Vertical collision
+        const ny = player.pos.y + player.vel.y * dt;
+        if (player.vel.y <= 0 && isSolid(player.pos.x, ny - 1.6, player.pos.z)) {
+          player.pos.y = Math.floor(ny - 1.6) + 2.6;
+          player.vel.y = 0;
+          player.onGround = true;
+        } else {
+          player.pos.y = Math.max(2, Math.min(WORLD_HEIGHT - 1, ny));
+          player.onGround = false;
+        }
+      }
+    }
+
+    camera.position.copy(player.pos);
+    if (hallucinationTimer > 0) {
+      hallucinationTimer -= dt;
+      camera.rotation.order = 'YXZ';
+      camera.rotation.set(player.pitch + Math.sin(animTime * 2.1) * 0.04, player.yaw + Math.cos(animTime * 1.4) * 0.03, Math.sin(animTime * 1.7) * 0.04);
+      for (const hc of halluCreatures) {
+        hc.angle += dt * 0.7;
+        hc.mesh.position.x = player.pos.x + Math.cos(hc.angle) * hc.rad;
+        hc.mesh.position.z = player.pos.z + Math.sin(hc.angle) * hc.rad;
+        hc.mesh.rotation.y = -hc.angle;
+      }
+      if (hallucinationTimer <= 0) {
+        document.getElementById('hallucination-overlay').style.display = 'none';
+        for (const hc of halluCreatures) scene.remove(hc.mesh);
+        halluCreatures.length = 0;
+      }
+    } else {
+      camera.rotation.order = 'YXZ';
+      camera.rotation.set(player.pitch, player.yaw, 0);
+    }
+    skyGroup.position.copy(camera.position);
+
+    // Tar hazard check
+    const inTar = getBlock(Math.floor(player.pos.x), Math.floor(player.pos.y - 1.4), Math.floor(player.pos.z)) === B.TAR;
+    document.getElementById('tar-vignette').style.opacity = inTar ? '1' : '0';
+    if (inTar) {
+      tarDamageCd -= dt;
+      if (tarDamageCd <= 0) {
+        damagePlayer(2);
+        AudioSys.sfx('tar');
+        tarDamageCd = 1.0;
+      }
+    }
+
+    // Raycast target highlight & block breaking
+    const hit = raycastBlock(6.0);
+    if (hit && !modalOpen) {
+      targetHighlight.visible = true;
+      targetHighlight.position.set(hit.x + 0.5, hit.y + 0.5, hit.z + 0.5);
+      if (isLeftDown) {
+        const key = `${hit.x},${hit.y},${hit.z}`;
+        if (miningTarget !== key) { miningTarget = key; miningProgress = 0; }
+        const def = BLOCK_DEF[hit.b];
+        const held = player.inv[player.selected];
+        const toolDef = held ? ITEMS[held.id] : null;
+        const speedMult = (toolDef && toolDef.tool === def.tool) ? 2.4 : 1.0;
+        miningProgress += (dt * speedMult) / Math.max(0.2, def.hardness);
+        document.getElementById('break-bar-wrap').style.display = 'block';
+        document.getElementById('break-bar-fill').style.width = `${Math.min(100, miningProgress * 100)}%`;
+        if (miningProgress >= 1.0) {
+          setWorldBlock(hit.x, hit.y, hit.z, B.AIR, 0, true);
+          AudioSys.sfx('break');
+          miningProgress = 0;
+          document.getElementById('break-bar-wrap').style.display = 'none';
+          const canDrop = !def.minTier || (toolDef && toolDef.tool === def.tool && toolDef.tier >= def.minTier);
+          if (canDrop) {
+            if (def.dropChance && Math.random() > def.dropChance) {
+              // No drop
+            } else {
+              const dropId = def.drop || def.item;
+              const dropQty = def.dropMax ? (def.dropMin + Math.floor(Math.random() * (def.dropMax - def.dropMin + 1))) : 1;
+              if (dropId) spawnDrop(dropId, dropQty, hit.x + 0.5, hit.y + 0.5, hit.z + 0.5, true);
+            }
+          }
+        }
+      }
+    } else {
+      targetHighlight.visible = false;
+      miningProgress = 0;
+      document.getElementById('break-bar-wrap').style.display = 'none';
+    }
+
+    // Dropped items physics + 0.5s pickup delay
+    for (let i = drops.length - 1; i >= 0; i--) {
+      const d = drops[i];
+      d.vel.y -= 14 * dt;
+      d.pos.addScaledVector(d.vel, dt);
+      if (isSolid(d.pos.x, d.pos.y - 0.16, d.pos.z)) {
+        d.pos.y = Math.floor(d.pos.y - 0.16) + 1.16;
+        d.vel.set(0, 0, 0);
+      }
+      d.mesh.position.set(d.pos.x, d.pos.y + Math.sin(animTime * 4 + i) * 0.06, d.pos.z);
+      d.mesh.rotation.y += dt * 1.8;
+
+      if (now - d.spawnTime > 500 && d.pos.distanceTo(player.pos) < 1.85) {
+        addItem(d.itemId, d.qty);
+        AudioSys.sfx('pickup');
+        scene.remove(d.mesh);
+        drops.splice(i, 1);
+      }
+    }
+
+    // Projectiles (Amethyst Wand)
+    for (let i = projectiles.length - 1; i >= 0; i--) {
+      const p = projectiles[i];
+      p.life -= dt;
+      p.mesh.position.addScaledVector(p.vel, dt);
+      let hitAny = false;
+      for (const m of mobs) {
+        if (m.pos.clone().add(new THREE.Vector3(0, 0.8, 0)).distanceTo(p.mesh.position) < 1.0) {
+          damageMob(m, 2);
+          hitAny = true;
+          break;
+        }
+      }
+      if (hitAny || p.life <= 0) {
+        scene.remove(p.mesh);
+        projectiles.splice(i, 1);
+      }
+    }
+
+    // Mobs AI, labels, sounds & sigil outline
+    const hasSigil = player.equip.talisman === 'philosophical_sigil';
+    for (const m of mobs) {
+      if (m.type === 'baah' && !m.wool) {
+        m.woolTimer -= dt;
+        if (m.woolTimer <= 0) {
+          m.wool = true;
+          const w = m.mesh.getObjectByName('wool');
+          if (w) w.scale.set(1, 1, 1);
+        }
+      }
+      const dist = m.pos.distanceTo(player.pos);
+      if (m.type === 'juhaloo' && player.ridingMobId === m.id) {
+        m.pos.set(player.pos.x, player.pos.y - 2.3, player.pos.z);
+        m.yaw = player.yaw;
+      } else {
+        m.soundTimer -= dt;
+        if (m.soundTimer <= 0 && dist < 24) {
+          AudioSys.playMob(m.type, 'idle');
+          m.soundTimer = 4 + Math.random() * 6;
+        }
+        if (m.hostile && dist < 16) {
+          const toP = new THREE.Vector3(player.pos.x - m.pos.x, 0, player.pos.z - m.pos.z).normalize();
+          m.pos.addScaledVector(toP, MOB_STATS[m.type].speed * dt);
+          m.yaw = Math.atan2(toP.x, toP.z);
+          if (m.type === 'fiester' && dist < 1.8) {
+            latchFiesterToScreen(m);
+            continue;
+          }
+          m.attackCd -= dt;
+          if (dist < 1.8 && m.attackCd <= 0) {
+            damagePlayer(m.type === 'aulerized' ? 4 : 2); // Aulerized deals 2 hearts!
+            m.attackCd = 1.2;
+          }
+        } else if (m.panicTimer > 0) {
+          m.panicTimer -= dt;
+          const away = new THREE.Vector3(m.pos.x - player.pos.x, 0, m.pos.z - player.pos.z).normalize();
+          m.pos.addScaledVector(away, MOB_STATS[m.type].speed * 1.4 * dt);
+          m.yaw = Math.atan2(away.x, away.z);
+        }
+        m.pos.y = getSurfaceY(m.pos.x, m.pos.z) + 1.0;
+      }
+
+      m.mesh.position.copy(m.pos);
+      m.mesh.rotation.y = m.yaw;
+
+      // Philosophical Sigil orange outline fading with distance
+      const out = m.mesh.getObjectByName('outline');
+      if (out) {
+        out.material.opacity = (hasSigil && m.hostile) ? Math.max(0, 1 - dist / 40) : 0;
+      }
+
+      // Floating Name + HP label projection
+      const lp = m.pos.clone().add(new THREE.Vector3(0, m.type === 'juhaloo' ? 4.8 : 2.1, 0)).project(camera);
+      if (lp.z < 1 && dist < 32) {
+        m.label.style.display = 'block';
+        m.label.style.left = `${(lp.x * 0.5 + 0.5) * window.innerWidth}px`;
+        m.label.style.top = `${(-lp.y * 0.5 + 0.5) * window.innerHeight}px`;
+        m.label.querySelector('.mob-hp-fill').style.width = `${Math.max(0, (m.hp / m.maxHp) * 100)}%`;
+      } else {
+        m.label.style.display = 'none';
+      }
+    }
+
+    // HUD updates
+    const biome = getBiomeAt(player.pos.x, player.pos.z);
+    document.getElementById('biome-name').textContent = biome;
+    document.getElementById('hud-coords').textContent = `XYZ: ${Math.floor(player.pos.x)}, ${Math.floor(player.pos.y)}, ${Math.floor(player.pos.z)}`;
+    scene.fog.color.setHex(biome === 'Auleric Sunder' ? 0x240a36 : (biome === 'Auleric Peaks' ? 0x2c2940 : 0x1b0f30));
+
+    // Multiplayer heartbeat (~10Hz)
+    netSyncTimer += dt;
+    if (netSyncTimer > 0.1) {
+      netSyncTimer = 0;
+      netBroadcast({ t: 'pos', x: player.pos.x, y: player.pos.y, z: player.pos.z, yaw: player.yaw });
+      const count = 1 + remotePlayers.size;
+      document.getElementById('hud-players').textContent = `PLAYERS: ${count}`;
+      document.getElementById('pause-player-count').textContent = String(count);
+    }
+
+    renderer.render(scene, camera);
+  }
+
+  // Boot sequence
+  buildBlockTextures();
+  buildItemSprites();
+  generateWorld();
+  populateMobs();
+  giveStarterKit();
+  requestAnimationFrame(updateLoop);
+})();
+</script>
+</body>
+</html>
