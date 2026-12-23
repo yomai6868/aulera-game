@@ -23,11 +23,12 @@ const Network = (() => {
   function onMatchStarted(cb) { socket.on('match-started', cb); }
   function onGameUpdated(cb) { socket.on('game-updated', cb); }
   function onYourHand(cb) { socket.on('your-hand', cb); }
+  function onTurnTimer(cb) { socket.on('turn-timer', cb); }
 
   return {
     getId, createRoom, joinRoom, addBot, removeBot, updateProfile, toggleReady,
     placeCard, moveOrAttack, doneTurn, sendChat, leaveRoom,
     onPlayersUpdated, onChatMessage, onSystemMessage,
-    onMatchStarted, onGameUpdated, onYourHand
+    onMatchStarted, onGameUpdated, onYourHand, onTurnTimer
   };
 })();
