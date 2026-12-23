@@ -509,6 +509,10 @@
       tileToWorld: function (gx, gz) { return tileToWorld(gx, gz, size); },
       clearHighlights: clearHighlights,
       setTileHighlight: setTileHighlight,
+      getTileHighlight: function (gx, gz) {
+        var entry = tilesByKey[gx + ',' + gz];
+        return entry ? (entry.hlKind || null) : null;
+      },
       updateProps: updateProps
     };
   }

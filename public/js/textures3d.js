@@ -195,27 +195,48 @@
   }
 
   function makeBadgeTexture(hp, atk, ownerColor) {
-    var cv = makeCanvas(64);
+    var cv = makeCanvas(128);
+    cv.height = 30;
     var ctx = cv.getContext('2d');
-    cv.height = 22;
-    ctx.clearRect(0, 0, 64, 22);
+    ctx.clearRect(0, 0, 128, 30);
 
-    // Owner top stripe
-    ctx.fillStyle = '#090b0f';
-    ctx.fillRect(2, 2, 60, 18);
-    ctx.fillStyle = ownerColor || '#2ed86c';
-    ctx.fillRect(3, 3, 58, 3);
+    function panel(x, fill, highlight) {
+      ctx.fillStyle = '#080b10';
+      ctx.fillRect(x, 1, 61, 28);
+      ctx.fillStyle = highlight;
+      ctx.fillRect(x + 2, 2, 57, 2);
+      ctx.fillStyle = fill;
+      ctx.fillRect(x + 2, 4, 57, 22);
+      ctx.fillStyle = 'rgba(0,0,0,0.18)';
+      ctx.fillRect(x + 2, 23, 57, 3);
+    }
 
-    // Crisp stat text
-    ctx.font = 'bold 12px monospace';
+    panel(1, '#bf8422', '#ffe08a');
+    panel(66, '#b9364e', '#ff9aaa');
+
+    // Tiny pixel sword on the attack panel.
+    ctx.fillStyle = '#fff3c4';
+    ctx.fillRect(8, 7, 3, 3);
+    ctx.fillRect(11, 10, 3, 3);
+    ctx.fillRect(14, 13, 3, 3);
+    ctx.fillStyle = '#4b3117';
+    ctx.fillRect(6, 16, 8, 3);
+    ctx.fillRect(9, 14, 3, 7);
+
+    // Tiny pixel heart on the health panel.
+    ctx.fillStyle = '#ffe1e7';
+    ctx.fillRect(74, 7, 5, 4);
+    ctx.fillRect(83, 7, 5, 4);
+    ctx.fillRect(71, 10, 20, 5);
+    ctx.fillRect(74, 15, 14, 4);
+    ctx.fillRect(77, 19, 8, 3);
+
+    ctx.font = 'bold 16px monospace';
     ctx.textBaseline = 'middle';
     ctx.textAlign = 'left';
-    ctx.fillStyle = '#ffcb5c';
-    ctx.fillText(String(atk), 7, 13);
-
-    ctx.textAlign = 'right';
-    ctx.fillStyle = '#ff5e6c';
-    ctx.fillText(String(hp), 57, 13);
+    ctx.fillStyle = '#fffdf3';
+    ctx.fillText(String(atk), 25, 16);
+    ctx.fillText(String(hp), 96, 16);
 
     var tex = new THREE.CanvasTexture(cv);
     tex.magFilter = THREE.NearestFilter;

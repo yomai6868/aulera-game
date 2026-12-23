@@ -308,7 +308,11 @@
       var m = global.BlockboardModels3D.createModel(cardName, unitOpts);
       var world = boardRef ? boardRef.tileToWorld(gx, gz) : { x: gx, z: gz };
       m.root.position.set(world.x, 0, world.z);
-      if (unitOpts.facing !== undefined) m.root.rotation.y = unitOpts.facing;
+      // Keep the world-space base ring and stat badge stationary. Only the
+      // mob rig turns to face a movement/attack direction.
+      if (unitOpts.facing !== undefined) m.rig.rotation.y = unitOpts.facing;
+      m.root.position.y = -0.62;
+      m.root.scale.setScalar(0.90);
       unitsGroup.add(m.root);
 
       var entry = {
@@ -317,6 +321,7 @@
         model: m,
         gx: gx,
         gz: gz,
+        spawnAnim: { t: 0, dur: 0.34 },
         moveAnim: null,
         lungeAnim: null
       };
@@ -332,7 +337,7 @@
       u.gx = toGx;
       u.gz = toGz;
       u.moveAnim = { fromX: from.x, fromZ: from.z, toX: to.x, toZ: to.z, t: 0, dur: 0.28 };
-      u.model.root.rotation.y = Math.atan2(to.x - from.x, to.z - from.z);
+      u.model.rig.rotation.y = Math.atan2(to.x - from.x, to.z - from.z);
       if (global.BlockboardAudio3D) global.BlockboardAudio3D.playHop();
     }
 
@@ -342,7 +347,7 @@
       if (atk && tgt) {
         var dx = tgt.model.root.position.x - atk.model.root.position.x;
         var dz = tgt.model.root.position.z - atk.model.root.position.z;
-        atk.model.root.rotation.y = Math.atan2(dx, dz);
+        atk.model.rig.rotation.y = Math.atan2(dx, dz);
         atk.lungeAnim = {
           origX: atk.model.root.position.x,
           origZ: atk.model.root.position.z,
@@ -393,13 +398,41 @@
       var root = new THREE.Group();
       root.position.set(world.x, 0.42, world.z);
 
-      var coreMat = new THREE.MeshStandardMaterial({
-        color: 0x8ff5ff, emissive: 0x00aeea, emissiveIntensity: 1.35,
-        roughness: 0.24, metalness: 0.12, transparent: true, opacity: 1
+      // The soul is a small voxel icon (not a generic orb), built as real
+      // 3D cubes so it remains legible from every camera angle.
+      var core = new THREE.Group();
+      var soulRows = [
+        '..KKKKKK..', '.KKWWWWKK.', 'KKWCCCCWKK', 'KWDDCCDDWK',
+        'KWDDCCDDWK', 'KWCCCCCCWK', 'KWCCDDCCWK', 'KWCCDDCCWK',
+        'KCCCDDCCCK', 'KKCCDDCCKK', '.KKCDDCKK.', '..KKKKKK..'
+      ];
+      var soulColors = {
+        K: 0x09243a,
+        W: 0xeaffff,
+        C: 0x35d9ff,
+        D: 0x0786d2
+      };
+      var soulMats = {};
+      Object.keys(soulColors).forEach(function (key) {
+        soulMats[key] = new THREE.MeshStandardMaterial({
+          color: soulColors[key], emissive: key === 'K' ? 0x00111e : soulColors[key],
+          emissiveIntensity: key === 'K' ? 0.18 : 0.52,
+          roughness: 0.38, metalness: 0.08, transparent: true, opacity: 1
+        });
       });
-      var core = new THREE.Mesh(new THREE.IcosahedronGeometry(0.15, 1), coreMat);
-      core.castShadow = true;
+      var voxel = 0.043;
+      for (var sy = 0; sy < soulRows.length; sy++) {
+        for (var sx = 0; sx < soulRows[sy].length; sx++) {
+          var symbol = soulRows[sy].charAt(sx);
+          if (!soulMats[symbol]) continue;
+          var pixel = new THREE.Mesh(new THREE.BoxGeometry(voxel, voxel, voxel), soulMats[symbol]);
+          pixel.position.set((sx - 4.5) * voxel, (5.5 - sy) * voxel, 0);
+          pixel.castShadow = true;
+          core.add(pixel);
+        }
+      }
       root.add(core);
+      var coreMats = Object.keys(soulMats).map(function (key) { return soulMats[key]; });
 
       var auraMat = new THREE.MeshBasicMaterial({
         color: 0x35cfff, transparent: true, opacity: 0.26, side: THREE.DoubleSide, depthWrite: false
@@ -429,7 +462,7 @@
       soulFxGroup.add(root);
       souls.push({
         root: root, core: core, aura: aura, tail: tail, ring: ring, light: light,
-        coreMat: coreMat, auraMat: auraMat, tailMat: tailMat, ringMat: ringMat,
+        coreMats: coreMats, auraMat: auraMat, tailMat: tailMat, ringMat: ringMat,
         age: 0, duration: 1.55, baseY: 0.42, phase: Math.random() * Math.PI * 2
       });
       return root;
@@ -526,6 +559,32 @@
       var rect = canvas.getBoundingClientRect();
       pointer.x = ((ev.clientX - rect.left) / Math.max(1, rect.width)) * 2 - 1;
       pointer.y = -((ev.clientY - rect.top) / Math.max(1, rect.height)) * 2 + 1;
+    }
+
+    function pickTileAt(clientX, clientY) {
+      if (!boardRef || mode !== 'board') return null;
+      var rect = canvas.getBoundingClientRect();
+      if (!rect.width || !rect.height || clientX < rect.left || clientX > rect.right || clientY < rect.top || clientY > rect.bottom) return null;
+      pointer.x = ((clientX - rect.left) / rect.width) * 2 - 1;
+      pointer.y = -((clientY - rect.top) / rect.height) * 2 + 1;
+      raycaster.setFromCamera(pointer, camera);
+      var hits = raycaster.intersectObjects(boardRef.tileMeshes, false);
+      if (!hits.length) return null;
+      var data = hits[0].object.userData;
+      return { x: data.gx, y: data.gz };
+    }
+
+    function projectTileToScreen(gx, gz, lift) {
+      if (!boardRef) return null;
+      var world = boardRef.tileToWorld(Number(gx), Number(gz));
+      var point = new THREE.Vector3(world.x, lift === undefined ? 0.10 : lift, world.z);
+      point.project(camera);
+      var rect = canvas.getBoundingClientRect();
+      return {
+        x: rect.left + (point.x + 1) * 0.5 * rect.width,
+        y: rect.top + (1 - point.y) * 0.5 * rect.height,
+        visible: point.z >= -1 && point.z <= 1 && point.x >= -1.15 && point.x <= 1.15 && point.y >= -1.15 && point.y <= 1.15
+      };
     }
 
     function onPointerDown(ev) {
@@ -687,6 +746,20 @@
         var u = units[uid];
         global.BlockboardModels3D.updateModelAnim(u.model, elapsed, dt);
 
+        // A played card briefly rises out of the board as its 3D mob appears.
+        if (u.spawnAnim) {
+          u.spawnAnim.t += dt;
+          var spawnP = Math.min(1, u.spawnAnim.t / u.spawnAnim.dur);
+          var spawnEase = 1 - Math.pow(1 - spawnP, 3);
+          u.model.root.position.y = -0.62 * (1 - spawnEase);
+          u.model.root.scale.setScalar(0.90 + 0.10 * spawnEase);
+          if (spawnP >= 1) {
+            u.model.root.position.y = 0;
+            u.model.root.scale.setScalar(1);
+            u.spawnAnim = null;
+          }
+        }
+
         if (u.moveAnim) {
           u.moveAnim.t += dt;
           var mp = Math.min(1, u.moveAnim.t / u.moveAnim.dur);
@@ -750,7 +823,7 @@
         var breathe = 1 + Math.sin(elapsed * 6 + soul.phase) * 0.08;
         soul.core.scale.setScalar(breathe);
         soul.aura.scale.setScalar(0.92 + sp * 0.28);
-        soul.coreMat.opacity = fade;
+        for (var smi = 0; smi < soul.coreMats.length; smi++) soul.coreMats[smi].opacity = fade;
         soul.auraMat.opacity = 0.26 * fade;
         soul.tailMat.opacity = 0.74 * fade;
         soul.ringMat.opacity = 0.72 * fade;
@@ -806,6 +879,8 @@
       setOnTileClick: function (fn) { onTileClick = fn; },
       setOnTileHover: function (fn) { onTileHover = fn; },
       setOnVaultClick: function (fn) { onVaultClick = fn; },
+      pickTileAt: pickTileAt,
+      projectTileToScreen: projectTileToScreen,
       resize: resize,
       destroy: destroy
     };

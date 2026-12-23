@@ -1039,3 +1039,27 @@ button:not(:disabled):hover { scale: 1.08; }
   height: 22px;
   image-rendering: pixelated;
 }
+
+/* A selected card follows the pointer without stealing board pointer events. */
+.card-cursor-ghost,
+.card-drop-preview {
+  position: fixed !important;
+  z-index: 12000 !important;
+  width: 76px !important;
+  height: 76px !important;
+  margin: 0 !important;
+  pointer-events: none !important;
+  transform: translate(-50%, -50%) scale(1.08);
+  filter: drop-shadow(0 7px 5px rgba(0, 0, 0, 0.58));
+  will-change: left, top, opacity, transform;
+}
+.card-cursor-ghost { opacity: 0.98; }
+.card-drop-preview {
+  z-index: 11999 !important;
+  opacity: 1;
+  transition: opacity 260ms ease-out, transform 260ms ease-out;
+}
+.card-drop-preview--fade {
+  opacity: 0;
+  transform: translate(-50%, -88%) scale(0.62);
+}

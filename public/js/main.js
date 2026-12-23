@@ -65,6 +65,8 @@ let myHand = [];
 let selectedHandIndex = null;
 let selectedUnitUid = null;
 let lastTurnId = null;
+let selectedCardCursorGhost = null;
+let handCardDrag = null;
 
 function trackForScreen(screenId) {
   if (screenId === 'room-screen') return 'room';
@@ -153,7 +155,7 @@ function createCardElement(cardDef, { onClick, borderColor, hpOverride } = {}) {
     e.stopPropagation();
     AudioEngine.playFlip();
     el.classList.toggle('flipped');
-    if (onClick) onClick(el);
+    if (onClick) onClick(el, e);
     // Only placed board pieces have a unit ID; hand/deck cards stay interactive as before.
     const unitId = el.dataset.uid;
     const snapshot = window.gameState;
@@ -485,7 +487,134 @@ function hideTurnBanner() {
   document.getElementById('turn-banner').classList.add('hidden');
 }
 
+function moveSelectedCardCursor(x, y) {
+  if (!selectedCardCursorGhost) return;
+  selectedCardCursorGhost.style.left = `${x}px`;
+  selectedCardCursorGhost.style.top = `${y}px`;
+}
+
+function hideSelectedCardCursor() {
+  if (selectedCardCursorGhost) selectedCardCursorGhost.remove();
+  selectedCardCursorGhost = null;
+}
+
+function showSelectedCardCursor(sourceCard, x, y) {
+  hideSelectedCardCursor();
+  if (!sourceCard) return;
+  const ghost = sourceCard.cloneNode(true);
+  ghost.classList.remove('flipped', 'selected');
+  ghost.classList.add('card-cursor-ghost');
+  ghost.querySelectorAll('img').forEach(image => { image.draggable = false; });
+  ghost.style.left = `${x}px`;
+  ghost.style.top = `${y}px`;
+  document.body.appendChild(ghost);
+  selectedCardCursorGhost = ghost;
+}
+
+function getCardDropScreenPoint(x, y) {
+  const point = window.Blockboard3D?.projectTileToScreen?.(x, y, 0.12);
+  if (point && point.visible) return point;
+  const tile = document.querySelector(`#game-board .board-tile[data-key="${x},${y}"]`);
+  if (!tile) return null;
+  const rect = tile.getBoundingClientRect();
+  return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2, visible: true };
+}
+
+function pickBoardTileAtScreen(x, y) {
+  const threeTile = window.Blockboard3D?.pickTileAtScreen?.(x, y);
+  if (threeTile) return threeTile;
+  const tiles = document.querySelectorAll('#game-board .board-tile[data-key]');
+  for (const tile of tiles) {
+    const rect = tile.getBoundingClientRect();
+    if (x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom && !tile.classList.contains('void')) {
+      const [gx, gz] = tile.dataset.key.split(',').map(Number);
+      if (Number.isFinite(gx) && Number.isFinite(gz)) return { x: gx, y: gz };
+    }
+  }
+  return null;
+}
+
+function animateCardDropPreview(handIndex, x, y) {
+  const point = getCardDropScreenPoint(x, y);
+  if (!point) return;
+  const hand = document.getElementById('game-hand');
+  const source = hand && hand.children[handIndex];
+  if (!source) return;
+  const preview = source.cloneNode(true);
+  preview.classList.remove('flipped', 'selected');
+  preview.classList.add('card-drop-preview');
+  preview.querySelectorAll('img').forEach(image => { image.draggable = false; });
+  preview.style.left = `${point.x}px`;
+  preview.style.top = `${point.y}px`;
+  document.body.appendChild(preview);
+  requestAnimationFrame(() => requestAnimationFrame(() => {
+    preview.classList.add('card-drop-preview--fade');
+  }));
+  setTimeout(() => preview.remove(), 340);
+}
+
+function placeHandCardAt(handIndex, x, y) {
+  if (!gameState || !isMyTurn() || handIndex === null || handIndex === undefined) return;
+  const key = `${x},${y}`;
+  if (!gameState.layout.tiles.includes(key)) return;
+  if (gameState.units.some(unit => unit.x === x && unit.y === y)) return;
+  animateCardDropPreview(handIndex, x, y);
+  Network.placeCard(handIndex, x, y, (res) => {
+    if (res && res.ok) {
+      selectedHandIndex = null;
+      hideSelectedCardCursor();
+      renderGameHand();
+      renderGameBoard();
+    }
+  });
+}
+
+function onHandCardPointerMove(event) {
+  if (handCardDrag) {
+    const dx = event.clientX - handCardDrag.startX;
+    const dy = event.clientY - handCardDrag.startY;
+    if (!handCardDrag.dragging && Math.hypot(dx, dy) >= 6) {
+      handCardDrag.dragging = true;
+      selectedHandIndex = handCardDrag.index;
+      selectedUnitUid = null;
+      showSelectedCardCursor(handCardDrag.card, event.clientX, event.clientY);
+      handCardDrag.card.classList.add('selected');
+      renderGameBoard();
+    }
+    if (handCardDrag.dragging) {
+      moveSelectedCardCursor(event.clientX, event.clientY);
+      event.preventDefault();
+      return;
+    }
+  }
+  if (selectedHandIndex !== null) moveSelectedCardCursor(event.clientX, event.clientY);
+}
+
+function onHandCardPointerUp(event) {
+  if (!handCardDrag) return;
+  const drag = handCardDrag;
+  handCardDrag = null;
+  if (!drag.dragging) {
+    if (!drag.wasSelected) hideSelectedCardCursor();
+    return;
+  }
+
+  const tile = pickBoardTileAtScreen(event.clientX, event.clientY);
+  if (tile) {
+    placeHandCardAt(drag.index, tile.x, tile.y);
+  } else {
+    // Keep the card selected and attached to the cursor when released off-grid.
+    moveSelectedCardCursor(event.clientX, event.clientY);
+  }
+  event.preventDefault();
+}
+
+window.addEventListener('pointermove', onHandCardPointerMove, { passive: false });
+window.addEventListener('pointerup', onHandCardPointerUp);
+window.addEventListener('pointercancel', () => { handCardDrag = null; });
+
 function renderGameBoard() {
+  if (selectedHandIndex === null) hideSelectedCardCursor();
   if (!gameState) return;
   const { layout, units, players, currentTurnId, turnNumber } = gameState;
   const myTurn = currentTurnId === Network.getId();
@@ -567,6 +696,7 @@ function renderGameBoard() {
             if (!myTurn || giveItem(u)) return;
             if (u.ownerId === Network.getId()) {
               selectedHandIndex = null;
+              hideSelectedCardCursor();
               selectedUnitUid = (selectedUnitUid === u.uid) ? null : u.uid;
               renderGameBoard();
               renderGameHand();
@@ -595,12 +725,7 @@ function renderGameBoard() {
       tile.addEventListener('click', () => {
         if (!myTurn) return;
         if (selectedHandIndex !== null && !u) {
-          Network.placeCard(selectedHandIndex, x, y, (res) => {
-            if (res && res.ok) {
-              selectedHandIndex = null;
-              renderGameHand();
-            }
-          });
+          placeHandCardAt(selectedHandIndex, x, y);
         } else if (selectedUnitUid && !u) {
           Network.moveOrAttack(selectedUnitUid, x, y, (res) => {
             if (res && res.ok) selectedUnitUid = null;
@@ -612,6 +737,9 @@ function renderGameBoard() {
     }
   }
   fitBoard();
+  if (window.Blockboard3D && typeof window.Blockboard3D.syncFromState === 'function') {
+    window.Blockboard3D.syncFromState(gameState);
+  }
 }
 
 function renderGameHand() {
@@ -622,14 +750,36 @@ function renderGameHand() {
   myHand.forEach((cardId, idx) => {
     const def = getCardDef(cardId);
     const el = createCardElement(def, {
-      onClick: () => {
-        if (!myTurn) return;
+      onClick: (clickedCard, event) => {
+        if (!myTurn || handCardDrag?.dragging) return;
         selectedUnitUid = null;
         selectedHandIndex = (selectedHandIndex === idx) ? null : idx;
         renderGameHand();
         renderGameBoard();
+        if (selectedHandIndex === idx) {
+          showSelectedCardCursor(clickedCard, event.clientX, event.clientY);
+        } else {
+          hideSelectedCardCursor();
+        }
       }
     });
+    el.draggable = false;
+    el.addEventListener('dragstart', event => event.preventDefault());
+    el.addEventListener('pointerdown', event => {
+      if (!myTurn || event.button !== 0) return;
+      handCardDrag = {
+        index: idx,
+        card: el,
+        pointerId: event.pointerId,
+        startX: event.clientX,
+        startY: event.clientY,
+        wasSelected: selectedHandIndex === idx,
+        dragging: false
+      };
+      // Show the held card immediately, even before the drag threshold is met.
+      showSelectedCardCursor(el, event.clientX, event.clientY);
+    });
+    el.querySelectorAll('img').forEach(image => { image.draggable = false; });
     if (selectedHandIndex === idx) el.classList.add('selected');
     handEl.appendChild(el);
   });
@@ -884,6 +1034,7 @@ Network.onMatchStarted((snap) => {
   myHand = [];
   selectedHandIndex = null;
   selectedUnitUid = null;
+  hideSelectedCardCursor();
   renderGameBoard();
   AudioEngine.setMusicTrack('game');
   if (snap.currentTurnId === Network.getId()) announceTurn(900);
@@ -905,6 +1056,7 @@ Network.onGameUpdated((snap) => {
     hideTurnBanner();
     selectedHandIndex = null;
     selectedUnitUid = null;
+    hideSelectedCardCursor();
   }
   renderGameBoard();
   renderGameHand();

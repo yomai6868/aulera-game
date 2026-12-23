@@ -336,21 +336,26 @@
 
   function syncFromState(gs) {
     if (!state.engine || !gs || !gs.layout) return false;
+    if (gs.matchId && state.activeMatchId !== gs.matchId) resetMatch(gs.matchId);
+
     var biome = global.BlockboardBiomes3D.normalizeBiome(gs.roomSkin || detectBiome());
     var w = Number(gs.layout.width) || 4;
     var h = Number(gs.layout.height) || w;
     var size = Math.max(w, h);
 
     if (biome !== state.curBiome || size !== state.curBoardSize) {
+      // A new board geometry invalidates old world-space unit placements.
+      state.engine.clearUnits();
+      state.domUnits = {};
       state.curBiome = biome;
       state.curBoardSize = size;
       state.engine.setBiomeBoard(biome, size);
-      state.domUnits = {};
     }
 
     var board = state.engine.getBoard();
     var units = Array.isArray(gs.units) ? gs.units : [];
     var seen = {};
+    var engineUnits = state.engine.getUnits();
 
     for (var i = 0; i < units.length; i++) {
       var u = units[i];
@@ -360,42 +365,65 @@
       var ownerColor = parseCssColor(u.color, '#2ed86c');
       var hp = (u.cardId === 'creaking' && units.some(function (h) { return h.uid === u.heart; })) ? '\u221e' : u.hp;
       var atk = u.attack !== undefined ? u.attack : 0;
-
       var prev = state.domUnits[uid];
-      if (!prev || prev.cardName !== cardName) {
+
+      // Do not trust the adapter cache alone: if a renderer reset/disposed a
+      // mesh, the next authoritative snapshot recreates it instead of silently
+      // leaving a unit missing from the board.
+      if (!prev || prev.cardName !== cardName || !engineUnits[uid]) {
         state.engine.spawnUnit(uid, cardName, u.x, u.y, {
           ownerColor: ownerColor,
           hp: hp,
           atk: atk
         });
       } else {
-        if (prev.gx !== u.x || prev.gz !== u.y) {
-          state.engine.moveUnit(uid, u.x, u.y);
-        }
+        if (prev.gx !== u.x || prev.gz !== u.y) state.engine.moveUnit(uid, u.x, u.y);
         var engUnit = state.engine.getUnits()[uid];
         if (engUnit && engUnit.model && engUnit.model.setStats && (prev.hp !== hp || prev.atk !== atk)) {
           engUnit.model.setStats(hp, atk);
         }
       }
-      state.domUnits[uid] = { gx: u.x, gz: u.y, hp: hp, atk: atk, cardName: cardName, ownerColor: ownerColor };
+      state.domUnits[uid] = {
+        gx: u.x, gz: u.y, hp: hp, atk: atk,
+        cardName: cardName, ownerColor: ownerColor
+      };
     }
 
     for (var oldUid in state.domUnits) {
       if (!seen[oldUid]) {
-        state.engine.removeUnit(oldUid, true);
+        state.engine.removeUnit(oldUid, false);
         delete state.domUnits[oldUid];
       }
     }
 
+    // Keep 3D selection/range highlights in sync with the hidden 2D board, but
+    // keep the mob models driven only by the server snapshot above.
+    var boardEl = state.gameBoard || document.getElementById('game-board');
+    var tiles = boardEl ? boardEl.querySelectorAll('.board-tile[data-key]') : [];
+    state.tileCoords = {};
     if (board) board.clearHighlights();
+    for (var ti = 0; ti < tiles.length; ti++) {
+      var tile = tiles[ti];
+      var parts = String(tile.dataset.key || '').split(',');
+      var gx = parseInt(parts[0], 10);
+      var gz = parseInt(parts[1], 10);
+      if (isNaN(gx) || isNaN(gz)) continue;
+      state.tileCoords[gx + ',' + gz] = tile;
+      if (!board) continue;
+      if (tile.classList.contains('move-highlight')) board.setTileHighlight(gx, gz, 'move');
+      else if (tile.classList.contains('attack-highlight')) board.setTileHighlight(gx, gz, 'attack');
+      else if (tile.classList.contains('place-highlight')) board.setTileHighlight(gx, gz, 'spawn');
+      else if (tile.querySelector('[data-uid].selected')) board.setTileHighlight(gx, gz, 'select');
+    }
     return true;
   }
 
   function syncFromDOM() {
     if (!state.engine || !state.enabled) return;
     var currentSnapshot = global.gameState;
-    if (currentSnapshot && currentSnapshot.matchId && state.activeMatchId !== currentSnapshot.matchId) {
-      resetMatch(currentSnapshot.matchId);
+    if (currentSnapshot && currentSnapshot.layout && Array.isArray(currentSnapshot.units)) {
+      syncFromState(currentSnapshot);
+      return;
     }
     var boardEl = state.gameBoard || document.getElementById('game-board');
     if (!boardEl) return;
@@ -725,7 +753,7 @@
   function init(opts) {
     opts = opts || {};
     if (state.initialized) return true;
-    if (!canBoot3D()) {
+    if (!opts.capabilitiesChecked && !canBoot3D()) {
       console.warn('[Blockboard3D] Three.js / WebGL / override modules unavailable; keeping 2D board.');
       return false;
     }
@@ -748,7 +776,10 @@
       var b = state.engine.getBoard();
       if (b) {
         b.clearHighlights('hover');
-        if (gx !== null && gz !== null) b.setTileHighlight(gx, gz, 'hover');
+        if (gx !== null && gz !== null) {
+          var existing = typeof b.getTileHighlight === 'function' ? b.getTileHighlight(gx, gz) : null;
+          if (!existing || existing === 'hover') b.setTileHighlight(gx, gz, 'hover');
+        }
       }
       updateHoverTag(gx, gz, ev);
     });
@@ -808,16 +839,31 @@
     resetMatch: resetMatch,
     resolveCardName: resolveCardName,
     getEngine: function () { return state.engine; },
+    pickTileAtScreen: function (clientX, clientY) {
+      return state.engine && state.engine.pickTileAt ? state.engine.pickTileAt(clientX, clientY) : null;
+    },
+    projectTileToScreen: function (gx, gz, lift) {
+      return state.engine && state.engine.projectTileToScreen ? state.engine.projectTileToScreen(gx, gz, lift) : null;
+    },
     getVaultEngine: function () { return state.vaultEngine; },
     getVersion: function () { return VERSION; }
   };
 
+  var bootAttempts = 0;
   function autoBoot() {
-    if (!state.initialized) init();
+    if (state.initialized || bootAttempts >= 20) return;
+    bootAttempts++;
+    // Wait for the CDN Three.js build and a usable WebGL context before the
+    // one-time scene setup. This also avoids a transient empty-board boot.
+    if (canBoot3D() && init({ capabilitiesChecked: true })) return;
+    global.setTimeout(autoBoot, 250);
   }
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', autoBoot);
   } else {
     autoBoot();
   }
+  global.addEventListener('load', function () {
+    if (!state.initialized) autoBoot();
+  });
 })(window);

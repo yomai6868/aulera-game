@@ -830,8 +830,9 @@
       var bTex = global.BlockboardTextures3D.makeBadgeTexture(opts.hp, opts.atk, ownerHex);
       var bMat = new THREE.SpriteMaterial({ map: bTex, depthTest: false, transparent: true });
       badge = new THREE.Sprite(bMat);
-      badge.scale.set(0.68, 0.23, 1);
+      badge.scale.set(0.98, 0.23, 1);
       badge.position.set(0, 1.48 * scale, 0);
+      badge.renderOrder = 20;
       root.add(badge);
     }
 
