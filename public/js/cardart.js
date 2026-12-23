@@ -37,3 +37,21 @@
     ...c, sprite: old[c.id] || SKINS[reuse[c.id]] || makePixelDataURL(ART[c.id].split('|'), P)
   })));
 })();
+
+// ---------- shared symbols ----------
+const PIX = (rows, c) => makePixelDataURL(rows.split('|'), { K: '#000', C: c }, 8);
+const STAT_ICONS = {
+  cost: PIX('..KKKK..|.KCCCCK.|KCCCCCCK|KCCCCCCK|KCCCCCCK|KCCCCCCK|.KCCCCK.|..KKKK..', '#22c55e'),
+  atk: PIX('KK....KK|KCK..KCK|.KCKKCK.|..KCCK..|..KCCK..|.KCKKCK.|KCK..KCK|KK....KK', '#eab308'),
+  hp: PIX('.KK..KK.|KCCKKCCK|KCCCCCCK|KCCCCCCK|KCCCCCCK|.KCCCCK.|..KCCK..|...KK...', '#dc2626')
+};
+const statIcon = (kind, value) => `<span class="num-icon" title="${kind.toUpperCase()}" style="background-image:url(${STAT_ICONS[kind]})">${value}</span>`;
+// 7x7 diagram: the card is the white tile, coloured tiles are where it can go
+function patternGrid(pattern, kind) {
+  let cells = '';
+  for (let y = 0; y < 7; y++) for (let x = 0; x < 7; x++) {
+    const on = Cards.reach(pattern, 3, 3, x, y, () => false);
+    cells += `<i class="${x === 3 && y === 3 ? 'me' : on ? 'on' : ''}"></i>`;
+  }
+  return `<div class="pattern-grid ${kind}" title="${kind === 'move' ? 'Movement' : 'Attack'}">${cells}</div>`;
+}

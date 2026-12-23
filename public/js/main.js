@@ -96,8 +96,8 @@ function createCardElement(cardDef, { onClick, borderColor, hpOverride } = {}) {
   back.className = 'bb-card-back';
   back.innerHTML = `
     <div class="card-back-bottom">
-      <div class="pattern-box" title="Attack Pattern"><img src="${ICONS.crossRed}" /></div>
-      <div class="pattern-box" title="Move Pattern"><img src="${ICONS.crossBlue}" /></div>
+      <div class="pattern-box">${patternGrid(cardDef.ap, 'atk')}</div>
+      <div class="pattern-box">${patternGrid(cardDef.mp, 'move')}</div>
     </div>
   `;
 
@@ -137,17 +137,20 @@ function renderDeck() {
     const box = document.createElement('div');
     box.className = 'deck-catalog-card';
     box.innerHTML = `
+      <div class="entry-title">${card.name} <span class="rar-${card.rarity}">(${card.rarity})</span> ${statIcon('cost', card.cost)}</div>
       <div class="deck-catalog-top">
-        <span class="card-art"><img class="card-img" src="${card.sprite}" alt="${card.name}" /></span>
-        <div class="deck-catalog-stats">
-          <div><strong>${card.name}</strong> (${card.rarity})</div>
-          <span class="stat cls">${card.cls === 'illwilled' ? 'ill-willed' : card.cls}</span><span class="stat slots">${card.slots} SLOT${card.slots > 1 ? 'S' : ''}</span><br>
-          <span class="stat cost">COST ${card.cost}</span><span class="stat atk">ATK ${card.attack}</span><span class="stat hp">HP ${card.health}</span><br>
-          <span class="stat move">MOVE: ${PATTERNS[card.mp]}</span><span class="stat reach">REACH: ${PATTERNS[card.ap]}</span>
-          ${card.description ? `<div class="card-desc">${card.description}</div>` : ''}
+        <div class="entry-art">
+          <span class="card-art"><img class="card-img" src="${card.sprite}" alt="${card.name}" /></span>
+          <div>${statIcon('atk', card.attack)}${statIcon('hp', card.health)}</div>
+        </div>
+        <div class="entry-chips">
+          <span class="stat cls">${card.cls === 'illwilled' ? 'ill-willed' : card.cls}</span>
+          <span class="stat move" title="Movement">${PATTERNS[card.mp]}</span>
+          <span class="stat reach" title="Attack">${PATTERNS[card.ap]}</span>
         </div>
       </div>
     `;
+    box.dataset.card = card.id;
     box.classList.add(`cls-${card.cls}`);
     box.classList.toggle('locked', !ownsCard(card));
 
@@ -198,6 +201,7 @@ function renderDeck() {
     const def = getCardDef(id);
     const stack = document.createElement('div');
     stack.className = `deck-stack cls-${def.cls}`;
+    stack.dataset.card = id;
     stack.title = `Click to remove one ${def.name}`;
 
     if (total >= 3) {
