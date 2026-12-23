@@ -868,6 +868,11 @@ io.on('connection', (socket) => {
 });
 
 const PORT = process.env.PORT || 3000;
-server.listen(PORT, () => {
-  console.log(`BLOCKBOARD server listening on port ${PORT}`);
+shop.load().then(() => {
+  server.listen(PORT, () => {
+    console.log(`BLOCKBOARD server listening on port ${PORT}`);
+  });
+}).catch(e => {
+  console.error('Could not load accounts:', e.message);
+  process.exit(1);
 });
