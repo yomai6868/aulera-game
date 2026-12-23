@@ -172,6 +172,28 @@ const CARD_CATALOG = [
       'PPDDDDPP',
       'PPPPPPPP'
     ], { K: '#000000', P: '#f39cb2', D: '#e56d92', W: '#ffffff' })
+  },
+  {
+    id: 'cow',
+    name: 'COW',
+    description: 'Has 50% chance to miss attack',
+    rarity: 'COMMON',
+    maxCopies: 40,
+    cost: 1,
+    attack: 2,
+    health: 2,
+    moveRange: 1,
+    attackRange: 1,
+    sprite: makePixelDataURL([
+      'HBBBBBBH',
+      'BWWBBBBB',
+      'BWBBBBWB',
+      'KWKBBKWK',
+      'BBBWWBBB',
+      'BPPPPPPB',
+      'BPKPPKPB',
+      'BPPPPPPB'
+    ], { K: '#000000', B: '#4a3222', W: '#ffffff', H: '#bdbdbd', P: '#e8a5a5' })
   }
 ];
 

@@ -28,8 +28,33 @@ const CARD_DEFS = {
     health: 1,
     moveRange: 1,
     attackRange: 1
+  },
+  cow: {
+    id: 'cow',
+    name: 'COW',
+    cost: 1,
+    attack: 2,
+    health: 2,
+    moveRange: 1,
+    attackRange: 1,
+    missChance: 0.5
   }
 };
+
+// Returns true if the target died. Emits the effect before the board update.
+function resolveAttack(code, g, attacker, target) {
+  const missed = Math.random() < (CARD_DEFS[attacker.cardId].missChance || 0);
+  const dead = !missed && target.hp - attacker.attack <= 0;
+  io.to(code).emit('combat', { type: missed ? 'miss' : dead ? 'death' : 'hit', uid: target.uid, x: target.x, y: target.y });
+  if (dead) {
+    g.units.delete(target.uid);
+    attacker.x = target.x;
+    attacker.y = target.y;
+  } else if (!missed) {
+    target.hp -= attacker.attack;
+  }
+  return dead;
+}
 
 function generateRoomCode() {
   let code = '';
@@ -154,9 +179,6 @@ function finishTurn(code, actorId) {
   const currentId = g.turnOrder[g.turnIndex];
   if (actorId && currentId !== actorId) return;
 
-  // PvZ Heroes style: gain +1 emerald (capped at 10) when ending your turn with DONE
-  g.emeralds[currentId] = Math.min(10, (g.emeralds[currentId] || 0) + 1);
-
   // Draw 1 card if deck/hand allows
   const p = room.players.get(currentId);
   const deck = (p && Array.isArray(p.deck) && p.deck.length > 0) ? p.deck : ['pig'];
@@ -168,6 +190,10 @@ function finishTurn(code, actorId) {
   // Advance turn & reset per-turn unit flags
   g.turnIndex = (g.turnIndex + 1) % g.turnOrder.length;
   g.turnNumber += 1;
+
+  // PvZ Heroes style: the next player's emeralds refill to the round number (max 10)
+  const round = Math.ceil(g.turnNumber / g.turnOrder.length);
+  g.emeralds[g.turnOrder[g.turnIndex]] = Math.min(10, round);
   g.units.forEach((u) => {
     u.actedThisTurn = false;
   });
@@ -195,13 +221,7 @@ function runBotStep(code, botId) {
     if (targets.length > 0) {
       targets.sort((a, b) => (a.hp <= u.attack ? -1 : 1) - (b.hp <= u.attack ? -1 : 1));
       const target = targets[0];
-      if (target.hp - u.attack <= 0) {
-        g.units.delete(target.uid);
-        u.x = target.x;
-        u.y = target.y;
-      } else {
-        target.hp -= u.attack;
-      }
+      resolveAttack(code, g, u, target);
       u.actedThisTurn = true;
       io.to(code).emit('game-updated', getGameSnapshot(room));
       setTimeout(() => runBotStep(code, botId), 450);
@@ -315,7 +335,7 @@ function startMatch(code) {
     hands[id] = deck.slice(0, 5).map((cardId) => CARD_DEFS[cardId] ? cardId : 'pig');
   });
 
-  const game = {
+  room.game = {
     layout,
     tileSet: new Set(layout.tiles),
     turnOrder,
@@ -324,10 +344,9 @@ function startMatch(code) {
     emeralds,
     hands,
     units: new Map(),
-    nextUid: 1,
-    timeLeft: TURN_DURATION_SEC
+    nextUid: 1
   };
-  room.game = game;
+
   io.to(code).emit('match-started', getGameSnapshot(room));
   sendPrivateHands(room);
   startTurnTimer(code);
@@ -576,13 +595,7 @@ io.on('connection', (socket) => {
         if (cb) cb({ ok: false, error: 'Out of attack range' });
         return;
       }
-      if (target.hp - unit.attack <= 0) {
-        g.units.delete(target.uid);
-        unit.x = tx;
-        unit.y = ty;
-      } else {
-        target.hp -= unit.attack;
-      }
+      resolveAttack(code, g, unit, target);
       unit.actedThisTurn = true;
     } else {
       if (!isOrthogonalStep(unit.x, unit.y, tx, ty, def.moveRange)) {

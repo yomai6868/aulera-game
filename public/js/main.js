@@ -92,9 +92,6 @@ function createCardElement(cardDef, { onClick, borderColor, hpOverride } = {}) {
   const back = document.createElement('div');
   back.className = 'bb-card-back';
   back.innerHTML = `
-    <div class="card-back-top">
-      <div class="stat-emerald"><img src="${ICONS.emerald}" /><span>${cardDef.cost}</span></div>
-    </div>
     <div class="card-back-bottom">
       <div class="pattern-box" title="Attack Pattern"><img src="${ICONS.crossRed}" /></div>
       <div class="pattern-box" title="Move Pattern"><img src="${ICONS.crossBlue}" /></div>
@@ -102,6 +99,12 @@ function createCardElement(cardDef, { onClick, borderColor, hpOverride } = {}) {
   `;
 
   inner.append(front, back);
+  if (cardDef.description) {
+    const desc = document.createElement('div');
+    desc.className = 'bb-card-hover-desc';
+    desc.textContent = cardDef.description;
+    hoverName.appendChild(desc);
+  }
   el.append(hoverName, inner);
 
   el.addEventListener('click', (e) => {
@@ -133,6 +136,7 @@ function renderDeck() {
           <div>Attack: ${card.attack} | Health: ${card.health}</div>
           <div>Move: ${card.moveRange}x${card.moveRange} Crosshair</div>
           <div>Attack: ${card.attackRange}x${card.attackRange} Crosshair</div>
+          ${card.description ? `<div class="card-desc">${card.description}</div>` : ''}
         </div>
       </div>
     `;
@@ -220,6 +224,53 @@ function renderDeck() {
   });
 }
 
+// ---------- Combat effects ----------
+const HIT_MS = 900;
+const hitTimes = new Map();
+
+// Effects live on <body> so re-rendering the board doesn't remove them
+function addOverlay(rect, className, ms) {
+  const el = document.createElement('div');
+  el.className = className;
+  Object.assign(el.style, { left: `${rect.left}px`, top: `${rect.top}px`, width: `${rect.width}px`, height: `${rect.height}px` });
+  document.body.appendChild(el);
+  setTimeout(() => el.remove(), ms);
+  return el;
+}
+
+function shredCard(card) {
+  const overlay = addOverlay(card.getBoundingClientRect(), 'fx-overlay', 800);
+  const STRIPS = 6;
+  const jag = [0, 4, -3, 5, -4, 0]; // uneven tear line
+  const edge = (i, row) => (i === 0 || i === STRIPS) ? i * 100 / STRIPS : i * 100 / STRIPS + (row % 2 ? -jag[row] : jag[row]);
+  for (let i = 0; i < STRIPS; i++) {
+    const piece = card.cloneNode(true);
+    piece.classList.remove('flipped', 'selected', 'hit');
+    piece.querySelector('.bb-card-hover-name').remove();
+    piece.classList.add('shred-piece');
+    const left = jag.map((_, r) => `${edge(i, r)}% ${r * 20}%`);
+    const right = jag.map((_, r) => `${edge(i + 1, r)}% ${r * 20}%`).reverse();
+    piece.style.clipPath = `polygon(${left.concat(right).join(',')})`;
+    piece.style.setProperty('--dx', `${(i - 2.5) * 16}px`);
+    piece.style.setProperty('--dy', `${i % 2 ? 55 : 30}px`);
+    piece.style.setProperty('--rot', `${(i - 2.5) * 14}deg`);
+    overlay.appendChild(piece);
+  }
+}
+
+function playCombat({ type, uid, x, y }) {
+  const board = document.getElementById('game-board');
+  if (type === 'hit') {
+    hitTimes.set(uid, Date.now());
+  } else if (type === 'death') {
+    const card = board.querySelector(`[data-uid="${uid}"]`);
+    if (card) shredCard(card);
+  } else {
+    const tile = board.querySelector(`[data-key="${x},${y}"]`);
+    if (tile) addOverlay(tile.getBoundingClientRect(), 'fx-overlay miss-text', 900).textContent = 'MISS';
+  }
+}
+
 function renderGameBoard() {
   if (!gameState) return;
   const { layout, units, players, currentTurnId, turnNumber } = gameState;
@@ -266,6 +317,7 @@ function renderGameBoard() {
     for (let x = 0; x < layout.width; x++) {
       const tile = document.createElement('div');
       const key = `${x},${y}`;
+      tile.dataset.key = key;
       if (!tileSet.has(key)) {
         tile.className = 'board-tile void';
         board.appendChild(tile);
@@ -309,6 +361,13 @@ function renderGameBoard() {
           }
         });
         if (selectedUnitUid === u.uid) cardEl.classList.add('selected');
+        cardEl.dataset.uid = u.uid;
+        // the board is rebuilt often, so resume a running hit effect where it was
+        const elapsed = Date.now() - (hitTimes.get(u.uid) || 0);
+        if (elapsed < HIT_MS) {
+          cardEl.classList.add('hit');
+          cardEl.style.setProperty('--fx-delay', `-${elapsed}ms`);
+        }
         tile.appendChild(cardEl);
       }
 
@@ -519,6 +578,7 @@ Network.onGameUpdated((snap) => {
   renderGameBoard();
   renderGameHand();
 });
+Network.onCombat(playCombat);
 Network.onTurnTimer((data) => {
   if (gameState && data && data.turnNumber === gameState.turnNumber) {
     gameState.timeLeft = data.timeLeft;
