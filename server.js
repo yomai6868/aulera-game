@@ -15,13 +15,15 @@ app.get('/', (req, res) => {
   res.sendFile(path.join(__dirname, 'public', 'index.html'));
 });
 
+const shop = require('./shop');
+const WIN_KILLS = 5;
 const rooms = new Map();
 const ROOM_SKIN_IDS = ['garden', 'desert', 'snowy', 'nether'];
 
 // Tells everyone in the room which skin is picked and who owns the room
 function sendRoomInfo(code) {
   const room = rooms.get(code);
-  if (room) io.to(code).emit('room-info', { ownerId: room.ownerId, skin: room.skin });
+  if (room) io.to(code).emit('room-info', { ownerId: room.ownerId, skin: room.skin, stake: room.stake });
 }
 const CODE_CHARS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
 const PLAYER_COLORS = ['#3b82f6', '#ef4444', '#22c55e', '#eab308'];
@@ -52,11 +54,14 @@ const CARD_DEFS = {
 function resolveAttack(code, g, attacker, target) {
   const missed = Math.random() < (CARD_DEFS[attacker.cardId].missChance || 0);
   const dead = !missed && target.hp - attacker.attack <= 0;
-  io.to(code).emit('combat', { type: missed ? 'miss' : dead ? 'death' : 'hit', uid: target.uid, x: target.x, y: target.y });
+  const fx = rooms.get(code).players.get(attacker.ownerId)?.skin;
+  io.to(code).emit('combat', { type: missed ? 'miss' : dead ? 'death' : 'hit', uid: target.uid, x: target.x, y: target.y, fx });
   if (dead) {
     g.units.delete(target.uid);
     attacker.x = target.x;
     attacker.y = target.y;
+    g.kills[attacker.ownerId] = (g.kills[attacker.ownerId] || 0) + 1;
+    if (g.kills[attacker.ownerId] >= WIN_KILLS) endMatch(code, attacker.ownerId);
   } else if (!missed) {
     target.hp -= attacker.attack;
   }
@@ -180,12 +185,29 @@ function isOrthogonalStep(x1, y1, x2, y2, range) {
   return (dx === 0 && dy > 0 && dy <= range) || (dy === 0 && dx > 0 && dx <= range);
 }
 
+function endMatch(code, winnerId) {
+  const room = rooms.get(code);
+  const g = room && room.game;
+  if (!g || g.over) return;
+  g.over = true;
+  clearRoomTimer(code);
+  g.turnOrder.forEach(id => shop.settle(io, id, id === winnerId, g.stake));
+  const winnerName = room.players.get(winnerId)?.name || 'PLAYER';
+  // wait for the takedown animation before closing the board
+  setTimeout(() => {
+    room.game = null;
+    room.players.forEach((p) => { if (!p.isBot) p.ready = false; });
+    io.to(code).emit('match-over', { winnerId, winnerName, stake: g.stake });
+    io.to(code).emit('players-updated', getPlayers(code));
+  }, 1000);
+}
+
 function finishTurn(code, actorId) {
   const room = rooms.get(code);
   if (!room || !room.game) return;
   const g = room.game;
   const currentId = g.turnOrder[g.turnIndex];
-  if (actorId && currentId !== actorId) return;
+  if (g.over || (actorId && currentId !== actorId)) return;
 
   // Draw 1 card if deck/hand allows
   const p = room.players.get(currentId);
@@ -216,7 +238,7 @@ function runBotStep(code, botId) {
   const room = rooms.get(code);
   if (!room || !room.game) return;
   const g = room.game;
-  if (g.turnOrder[g.turnIndex] !== botId) return;
+  if (g.over || g.turnOrder[g.turnIndex] !== botId) return;
 
   const botUnits = Array.from(g.units.values()).filter(u => u.ownerId === botId);
   const enemies = Array.from(g.units.values()).filter(u => u.ownerId !== botId);
@@ -343,7 +365,10 @@ function startMatch(code) {
     hands[id] = deck.slice(0, 5).map((cardId) => CARD_DEFS[cardId] ? cardId : 'pig');
   });
 
+  const ranked = turnOrder.every(id => !room.players.get(id).isBot);
   room.game = {
+    stake: ranked ? room.stake : 0,
+    kills: {},
     layout,
     tileSet: new Set(layout.tiles),
     turnOrder,
@@ -367,6 +392,20 @@ function leaveCurrentRoom(socket) {
 
   const room = rooms.get(code);
   const player = room.players.get(socket.id);
+  const g = room.game;
+  if (g && !g.over && g.turnOrder.includes(socket.id)) {
+    shop.settle(io, socket.id, false, g.stake);
+    const wasTurn = g.turnOrder[g.turnIndex] === socket.id;
+    const currentId = g.turnOrder[g.turnIndex];
+    g.turnOrder = g.turnOrder.filter(id => id !== socket.id);
+    g.units.forEach((u) => { if (u.ownerId === socket.id) g.units.delete(u.uid); });
+    g.turnIndex = wasTurn ? g.turnIndex % g.turnOrder.length : g.turnOrder.indexOf(currentId);
+    if (g.turnOrder.length === 1) endMatch(code, g.turnOrder[0]);
+    else if (g.turnOrder.length) {
+      if (wasTurn) { startTurnTimer(code); scheduleBotTurnIfNeeded(code); }
+      io.to(code).emit('game-updated', getGameSnapshot(room));
+    }
+  }
   room.players.delete(socket.id);
   socket.leave(code);
   socket.data.roomCode = null;
@@ -389,13 +428,27 @@ function leaveCurrentRoom(socket) {
 }
 
 io.on('connection', (socket) => {
+  shop.attach(socket);
+
+  socket.on('set-stake', (value) => {
+    const code = socket.data.roomCode;
+    const room = rooms.get(code);
+    if (!room || room.game || room.ownerId !== socket.id || !Number.isInteger(value) || value < 0 || value > 50) return;
+    room.stake = value;
+    // the price changed, so humans must ready up again
+    room.players.forEach((p) => { if (!p.isBot) p.ready = false; });
+    io.to(code).emit('unready');
+    io.to(code).emit('players-updated', getPlayers(code));
+    sendRoomInfo(code);
+  });
+
   socket.on('create-room', ({ name, skin, deck } = {}, ack) => {
     leaveCurrentRoom(socket);
     const code = generateRoomCode();
     const player = {
       id: socket.id,
       name: String(name || 'Player').trim().slice(0, 16) || 'Player',
-      skin: skin === 'dog' ? 'dog' : 'cat',
+      skin: shop.ownsSkin(socket.data.token, skin) ? skin : 'cat',
       isBot: false,
       ready: false,
       deck: Array.isArray(deck) ? deck.slice(0, 40) : ['pig']
@@ -405,6 +458,7 @@ io.on('connection', (socket) => {
       players: new Map([[socket.id, player]]),
       ownerId: socket.id,
       skin: 'garden',
+      stake: 5,
       game: null
     });
     socket.join(code);
@@ -430,7 +484,7 @@ io.on('connection', (socket) => {
     const player = {
       id: socket.id,
       name: String(name || 'Player').trim().slice(0, 16) || 'Player',
-      skin: skin === 'dog' ? 'dog' : 'cat',
+      skin: shop.ownsSkin(socket.data.token, skin) ? skin : 'cat',
       isBot: false,
       ready: false,
       deck: Array.isArray(deck) ? deck.slice(0, 40) : ['pig']
@@ -504,7 +558,7 @@ io.on('connection', (socket) => {
       const clean = name.trim().slice(0, 16);
       if (clean) player.name = clean;
     }
-    if (skin === 'cat' || skin === 'dog') player.skin = skin;
+    if (shop.ownsSkin(socket.data.token, skin)) player.skin = skin;
     if (Array.isArray(deck)) player.deck = deck.slice(0, 40);
 
     io.to(code).emit('players-updated', getPlayers(code));
@@ -516,6 +570,18 @@ io.on('connection', (socket) => {
     const room = rooms.get(code);
     const player = room.players.get(socket.id);
     if (!player) return;
+
+    // ranked = no bots: every human needs the stake, and each needs their own account
+    const humans = Array.from(room.players.values()).filter(p => !p.isBot);
+    if (!player.ready && humans.length === room.players.size) {
+      const tokens = humans.map(p => io.sockets.sockets.get(p.id)?.data.token);
+      const error = shop.account(socket.data.token).keys < room.stake ? `YOU NEED ${room.stake} KEYS TO PLAY`
+        : tokens.indexOf(socket.data.token) !== tokens.lastIndexOf(socket.data.token) ? 'SAME BROWSER CANNOT PLAY ITSELF FOR KEYS' : null;
+      if (error) {
+        socket.emit('system-message', error);
+        return;
+      }
+    }
 
     player.ready = !player.ready;
     const players = getPlayers(code);
@@ -538,7 +604,7 @@ io.on('connection', (socket) => {
     if (!room || !room.game) return;
     const g = room.game;
 
-    if (g.turnOrder[g.turnIndex] !== socket.id) {
+    if (g.over || g.turnOrder[g.turnIndex] !== socket.id) {
       if (cb) cb({ ok: false, error: 'Not your turn' });
       return;
     }
@@ -589,7 +655,7 @@ io.on('connection', (socket) => {
     if (!room || !room.game) return;
     const g = room.game;
 
-    if (g.turnOrder[g.turnIndex] !== socket.id) {
+    if (g.over || g.turnOrder[g.turnIndex] !== socket.id) {
       if (cb) cb({ ok: false, error: 'Not your turn' });
       return;
     }
@@ -642,7 +708,7 @@ io.on('connection', (socket) => {
     const room = rooms.get(code);
     if (!room || !room.game) return;
     const g = room.game;
-    if (g.turnOrder[g.turnIndex] !== socket.id) {
+    if (g.over || g.turnOrder[g.turnIndex] !== socket.id) {
       if (cb) cb({ ok: false, error: 'Not your turn' });
       return;
     }

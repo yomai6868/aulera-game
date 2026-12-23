@@ -82,10 +82,54 @@ const AudioEngine = (() => {
 
   function playYourTurn() {
     if (!enabled) return;
-    playTone(523.25, 0.11, 'triangle', 0.09, 0.00);
-    playTone(659.25, 0.11, 'triangle', 0.09, 0.10);
-    playTone(783.99, 0.12, 'triangle', 0.10, 0.20);
-    playTone(1046.50, 0.24, 'square', 0.06, 0.30);
+    // two quick pickups, then a held chord: louder than the music so it stands out
+    [[523.25, 0, 0.12], [659.25, 0.12, 0.12], [1046.5, 0.26, 0.55], [783.99, 0.26, 0.55], [659.25, 0.26, 0.55]]
+      .forEach(([freq, delay, dur]) => {
+        playTone(freq, dur, 'square', 0.09, delay);
+        playTone(freq * 2, dur, 'triangle', 0.08, delay);
+      });
+  }
+
+  // breathy noise for the darker vaults
+  function whisper(delay, duration) {
+    const c = ensureContext();
+    if (!c || !enabled) return;
+    const at = c.currentTime + delay;
+    const buffer = c.createBuffer(1, Math.ceil(c.sampleRate * duration), c.sampleRate);
+    buffer.getChannelData(0).forEach((_, i, d) => { d[i] = Math.random() * 2 - 1; });
+    const src = c.createBufferSource(), filter = c.createBiquadFilter(), gain = c.createGain();
+    src.buffer = buffer;
+    filter.type = 'bandpass';
+    filter.Q.value = 6;
+    filter.frequency.setValueAtTime(900, at);
+    filter.frequency.linearRampToValueAtTime(2600, at + duration);
+    gain.gain.setValueAtTime(0.0001, at);
+    gain.gain.exponentialRampToValueAtTime(0.18, at + duration / 2);
+    gain.gain.exponentialRampToValueAtTime(0.0001, at + duration);
+    src.connect(filter).connect(gain).connect(c.destination);
+    src.start(at);
+  }
+
+  let lastVault = 0;
+  function playVault(kind) {
+    if (Date.now() - lastVault < 900) return;
+    lastVault = Date.now();
+    if (kind === 'trial') {
+      [392, 587, 784, 1175].forEach((f, i) => playTone(f, 0.25, 'triangle', 0.09, i * 0.07));
+      return;
+    }
+    const low = kind === 'sinister' ? 55 : 98;
+    playTone(low, 1.4, 'sawtooth', 0.08);
+    playTone(low * 1.06, 1.4, 'sine', 0.12);
+    whisper(0.1, 0.6);
+    whisper(0.6, 0.7);
+    if (kind === 'sinister') {
+      // "ha ha ha ha", each one lower
+      [330, 300, 270, 235, 200].forEach((f, i) => {
+        playTone(f, 0.12, 'sawtooth', 0.12, 0.7 + i * 0.17);
+        playTone(f * 0.75, 0.1, 'square', 0.05, 0.76 + i * 0.17);
+      });
+    }
   }
 
   function stopLoop() {
@@ -148,6 +192,7 @@ const AudioEngine = (() => {
     playBellRing,
     playChime,
     playYourTurn,
+    playVault,
     setMusicTrack,
     startMusic,
     toggle

@@ -203,3 +203,25 @@ const GIF_CATALOG = [
   { tag: 'dog happy smile', label: 'DOG',   url: 'https://media.giphy.com/media/v1.Y2lkPTc5MGI3NjExZ3p6aG52aTVmMXR4cWJ1YTR2ZnB0Z3l2N2N0cCZlcD12MV9pbnRlcm5hbF9naWZfYnlfaWQmY3Q9Zw/4T7e4DmcrP9du/giphy.gif' },
   { tag: 'gg win party',    label: 'GG',    url: 'https://media.giphy.com/media/v1.Y2lkPTc5MGI3NjExbXJqOXQ2azV1eW9qMm16aXVzZ3h2c3M3Z2R3bGF1a2x4dTF1bCZlcD12MV9pbnRlcm5hbF9naWZfYnlfaWQmY3Q9Zw/l0MYt5jPR6QX5pnqM/giphy.gif' }
 ];
+
+// More profile pictures (8x8 pixel faces)
+[
+  ['chicken', '.KKKKKK.|KWWWWWWK|KWKWWKWK|KWYYYYWK|KWYYYYWK|KWWRRWWK|KWWRRWWK|.KKKKKK.'],
+  ['cow', 'HKKKKKKH|KBWWBBBK|KWKBBKWK|KBBWWBBK|KPPPPPPK|KPKPPKPK|KPPPPPPK|.KKKKKK.'],
+  ['llama', 'KK....KK|KTKKKKTK|KTTTTTTK|KKWTTWKK|KTWWWWTK|KTWKKWTK|KTWWWWTK|.KKKKKK.'],
+  ['horse', 'KB....BK|KBKKKKBK|KBBWWBBK|KKBWWBKK|KBBWWBBK|KBTTTTBK|KTKTTKTK|.KKKKKK.'],
+  ['creeper', 'GGLGGGLG|GKKGGKKG|LKKGGKKG|GGGKKGGL|GGKKKKGG|LGKKKKGG|GGKGGKGL|GLGGGGGG'],
+  ['charged_creeper', 'CCWCCCWC|CKKCCKKC|WKKCCKKC|CCCKKCCW|CCKKKKCC|WCKKKKCC|CCKCCKCW|CWCCCCCC'],
+  ['enderman', 'KKKKKKKK|KKKKKKKK|KKKKKKKK|MVMKKMVM|KKKKKKKK|KKKKKKKK|KKKKKKKK|KKKKKKKK'],
+  ['strider', 'D.D..D.D|.KKKKKK.|KRRRRRRK|KWKRRKWK|KRRRRRRK|KRDDDDRK|KRRRRRRK|.KKKKKK.'],
+  ['villager', 'KTTTTTTK|TTTTTTTT|TBBBBBBT|TWGTTGWT|TTTNNTTT|TTTNNTTT|TKKNNKKT|KTTNNTTK'],
+  ['vindicator', 'KSSSSSSK|SSSSSSSS|SKKKKKKS|SWGSSGWS|SSSNNSSS|SSSNNSSS|SSKNNKSS|KSSNNSSK'],
+  ['evoker', 'KSSSSSSK|SSSSSSSS|SSKSSKSS|SWGSSGWS|SSSNNSSS|SYSNNSYS|DDDNNDDD|DDDYYDDD']
+].forEach(([id, rows]) => {
+  SKINS[id] = makePixelDataURL(rows.split('|'), {
+    K: '#000', W: '#fff', Y: '#fbbf24', R: '#c0392b', H: '#bbb', B: '#6b4423', P: '#e8a5a5', T: '#c69c6d',
+    G: id === 'villager' || id === 'vindicator' || id === 'evoker' ? '#15803d' : '#3fae3f',
+    L: '#86d672', C: '#38bdf8', M: '#c026d3', V: '#f5d0fe', D: id === 'evoker' ? '#27272a' : '#7f1d1d',
+    N: id === 'villager' ? '#a97c50' : '#7c858c', S: '#9aa5ab'
+  });
+});

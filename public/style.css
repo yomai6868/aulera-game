@@ -682,3 +682,18 @@ html, body {
 .room-skin-btn:disabled:not(.selected) { opacity: 0.45; }
 
 #emoji-tray.hidden { display: none; }
+
+/* ==================== TURN FEEDBACK & PLAYER PORTRAITS ==================== */
+.game-hand-bar { transition: filter 0.25s; }
+.game-hand-bar.waiting { filter: brightness(0.35); }
+
+.turn-banner { position: fixed; inset: 0; z-index: 450; display: flex; align-items: center; justify-content: center; pointer-events: none; }
+.turn-banner.hidden { display: none; }
+.turn-banner span {
+  font-size: clamp(2.5rem, 9vw, 7rem); font-weight: 700; color: #fde047; white-space: nowrap;
+  text-shadow: -5px -5px 0 #000, 5px -5px 0 #000, -5px 5px 0 #000, 5px 5px 0 #000, 0 10px 0 #000;
+  animation: seesaw 0.45s ease-in-out infinite alternate;
+}
+
+.game-player-chip { flex-direction: column; gap: 4px; padding: 6px 10px; min-width: 84px; }
+.game-player-chip img { width: 56px; height: 56px; }

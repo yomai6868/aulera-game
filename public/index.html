@@ -8,12 +8,14 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Silkscreen:wght@400;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="style.css" />
+  <link rel="stylesheet" href="shop.css" />
 </head>
 <body>
   <canvas id="transition-canvas"></canvas>
 
   <!-- ==================== MAIN MENU ==================== -->
   <section id="main-screen" class="screen active bg-blue">
+    <div class="key-badge">🔑 <span class="key-count">5</span></div>
     <div class="title-wrap">
       <img id="blockboard-title-img" class="title-pixel-img bouncing" alt="BLOCKBOARD" />
     </div>
@@ -28,13 +30,16 @@
       <button id="btn-deck" class="pixel-btn deck-menu-btn">
         <span class="btn-text">DECK</span>
       </button>
+      <button id="btn-shop" class="pixel-btn">
+        <span class="btn-text">SHOP</span>
+      </button>
     </div>
 
     <div class="bottom-right-controls">
       <button id="btn-profile" class="icon-btn" title="Profile">
         <img id="menu-profile-icon" alt="Skin" />
       </button>
-      <button id="btn-sound" class="sound-btn">SOUND: ON</button>
+      <button id="btn-sound" class="sound-btn" title="Sound" aria-label="Sound">🎵</button>
     </div>
   </section>
 
@@ -110,16 +115,7 @@
           <img id="room-skin-preview" alt="Selected Skin" />
           <div id="room-player-name" class="player-name-label">PLAYER</div>
         </div>
-        <div class="skin-picker">
-          <button class="skin-btn" data-skin="cat">
-            <img data-skin-img="cat" alt="Cat" />
-            <span>CAT</span>
-          </button>
-          <button class="skin-btn" data-skin="dog">
-            <img data-skin-img="dog" alt="Dog" />
-            <span>DOG</span>
-          </button>
-        </div>
+        <div class="skin-picker"></div>
 
         <button id="btn-suit-up" class="suit-up-btn">SUIT UP</button>
       </aside>
@@ -149,6 +145,7 @@
         <div class="panel-box">
           <h2 class="panel-title">ROOM SKIN <span id="room-skin-hint"></span></h2>
           <div id="room-skin-picker" class="room-skin-picker"></div>
+          <label class="stake-row">🔑 KEY STAKE <input id="stake-input" type="range" min="0" max="50" value="5" /> <span id="stake-value">5</span></label>
         </div>
 
         <div class="players-box panel-box">
@@ -184,6 +181,16 @@
     <div class="game-hand-bar panel-box">
       <div id="game-hand" class="game-hand"></div>
     </div>
+    <div id="turn-banner" class="turn-banner hidden"><span>YOUR TURN!</span></div>
+  </section>
+
+  <section id="shop-screen" class="screen bg-purple">
+    <div class="key-badge">🔑 <span class="key-count">5</span></div>
+    <button id="btn-shop-back" class="small-pixel-btn">BACK</button>
+    <div id="vault-row"></div>
+    <button id="btn-preview-unlock" class="small-pixel-btn bot-btn">PREVIEW UNLOCK (FREE)</button>
+    <h2 class="panel-title">SKINS</h2>
+    <div id="skin-shop"></div>
   </section>
 
   <!-- ==================== PROFILE MODAL ==================== -->
@@ -194,16 +201,7 @@
       <input id="profile-name-input" class="text-field" type="text" maxlength="16" placeholder="PLAYER" />
 
       <div class="field-label">SKIN</div>
-      <div class="skin-picker">
-        <button class="skin-btn modal-skin-btn" data-skin="cat">
-          <img data-skin-img="cat" alt="Cat" />
-          <span>CAT</span>
-        </button>
-        <button class="skin-btn modal-skin-btn" data-skin="dog">
-          <img data-skin-img="dog" alt="Dog" />
-          <span>DOG</span>
-        </button>
-      </div>
+      <div class="skin-picker"></div>
 
       <div class="modal-actions">
         <button id="btn-profile-save" class="small-pixel-btn send-btn">SAVE</button>
@@ -230,5 +228,6 @@
   <script src="js/transition.js"></script>
   <script src="js/network.js"></script>
   <script src="js/main.js"></script>
+  <script src="js/shop.js"></script>
 </body>
 </html>

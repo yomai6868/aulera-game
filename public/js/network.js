@@ -2,7 +2,14 @@
 // SOCKET.IO MULTIPLAYER CLIENT HOOKUP
 // =========================================================================
 const Network = (() => {
-  const socket = io();
+  let token = localStorage.getItem('bb_token');
+  if (!token) {
+    token = Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 12);
+    localStorage.setItem('bb_token', token);
+  }
+  const socket = io({ auth: { token } });
+  const send = (event, ...args) => socket.emit(event, ...args);
+  const on = (event, cb) => socket.on(event, cb);
 
   function getId() { return socket.id; }
   function createRoom(profile, deck, cb) { socket.emit('create-room', { ...profile, deck }, cb); }
@@ -29,7 +36,7 @@ const Network = (() => {
   function onTurnTimer(cb) { socket.on('turn-timer', cb); }
 
   return {
-    getId, createRoom, joinRoom, addBot, removeBot, updateProfile, toggleReady,
+    send, on, getId, createRoom, joinRoom, addBot, removeBot, updateProfile, toggleReady,
     placeCard, moveOrAttack, doneTurn, sendChat, leaveRoom,
     onPlayersUpdated, onChatMessage, onSystemMessage,
     onMatchStarted, onGameUpdated, onYourHand, onTurnTimer, onCombat, setRoomSkin, onRoomInfo

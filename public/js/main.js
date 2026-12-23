@@ -6,7 +6,7 @@ const DECK_LIMIT = 40;
 
 const profile = {
   name: localStorage.getItem('bb_name') || 'PLAYER',
-  skin: localStorage.getItem('bb_skin') === 'dog' ? 'dog' : 'cat'
+  skin: localStorage.getItem('bb_skin') || 'cat'
 };
 
 let deck = [];
@@ -258,17 +258,48 @@ function shredCard(card) {
   }
 }
 
-function playCombat({ type, uid, x, y }) {
+function playCombat({ type, uid, x, y, fx }) {
   const board = document.getElementById('game-board');
   if (type === 'hit') {
     hitTimes.set(uid, Date.now());
   } else if (type === 'death') {
     const card = board.querySelector(`[data-uid="${uid}"]`);
-    if (card) shredCard(card);
+    if (card) {
+      shredCard(card);
+      playSkinFx(fx, card.getBoundingClientRect());
+    }
   } else {
     const tile = board.querySelector(`[data-key="${x},${y}"]`);
     if (tile) addOverlay(tile.getBoundingClientRect(), 'fx-overlay miss-text', 900).textContent = 'MISS';
   }
+}
+
+// Scale the whole lawn so it always fits the space between the top bar and the deck
+const boardViewport = document.querySelector('.board-viewport');
+function fitBoard() {
+  const lawn = document.getElementById('lawn');
+  lawn.style.zoom = 1;
+  const w = boardViewport.clientWidth - 16;
+  const h = boardViewport.clientHeight - 16;
+  if (w <= 0 || h <= 0 || !lawn.offsetWidth) return;
+  lawn.style.zoom = Math.min(1.5, w / lawn.offsetWidth, h / lawn.offsetHeight);
+}
+new ResizeObserver(fitBoard).observe(boardViewport);
+
+// Sound + big seesawing text when your turn begins
+let bannerTimer = null;
+function announceTurn(delay = 0) {
+  clearTimeout(bannerTimer);
+  const banner = document.getElementById('turn-banner');
+  bannerTimer = setTimeout(() => {
+    AudioEngine.playYourTurn();
+    banner.classList.remove('hidden');
+    bannerTimer = setTimeout(() => banner.classList.add('hidden'), 1800);
+  }, delay);
+}
+function hideTurnBanner() {
+  clearTimeout(bannerTimer);
+  document.getElementById('turn-banner').classList.add('hidden');
 }
 
 function renderGameBoard() {
@@ -391,12 +422,14 @@ function renderGameBoard() {
       board.appendChild(tile);
     }
   }
+  fitBoard();
 }
 
 function renderGameHand() {
   const handEl = document.getElementById('game-hand');
   handEl.innerHTML = '';
   const myTurn = isMyTurn();
+  handEl.parentElement.classList.toggle('waiting', !myTurn);
   myHand.forEach((cardId, idx) => {
     const def = getCardDef(cardId);
     const el = createCardElement(def, {
@@ -432,7 +465,7 @@ function syncReadyUI() {
 function saveProfile(name, skin) {
   const cleanName = (name || '').trim().slice(0, 16) || 'PLAYER';
   profile.name = cleanName;
-  profile.skin = skin === 'dog' ? 'dog' : 'cat';
+  profile.skin = SKINS[skin] ? skin : 'cat';
   localStorage.setItem('bb_name', profile.name);
   localStorage.setItem('bb_skin', profile.skin);
   syncProfileUI();
@@ -591,7 +624,7 @@ Network.onMatchStarted((snap) => {
   renderGameBoard();
   AudioEngine.setMusicTrack('game');
   if (snap && snap.currentTurnId === Network.getId()) {
-    AudioEngine.playYourTurn();
+    announceTurn(900);
   }
   transitionToScreen('game-screen');
 });
@@ -600,9 +633,10 @@ Network.onGameUpdated((snap) => {
   gameState = snap;
   lastTurnId = snap ? snap.currentTurnId : null;
   if (snap && snap.currentTurnId === Network.getId() && prevTurnId !== Network.getId()) {
-    AudioEngine.playYourTurn();
+    announceTurn();
   }
   if (!isMyTurn()) {
+    hideTurnBanner();
     selectedHandIndex = null;
     selectedUnitUid = null;
   }
@@ -623,7 +657,7 @@ Network.onYourHand((hand) => {
 
 document.getElementById('btn-sound').addEventListener('click', (e) => {
   const on = AudioEngine.toggle();
-  e.currentTarget.textContent = `SOUND: ${on ? 'ON' : 'OFF'}`;
+  e.currentTarget.classList.toggle('off', !on);
 });
 
 document.getElementById('btn-create-room').addEventListener('click', () => {
@@ -740,13 +774,6 @@ document.getElementById('btn-join-back').addEventListener('click', () => {
   transitionToScreen('main-screen');
 });
 
-document.querySelectorAll('.skin-btn').forEach(btn => {
-  btn.addEventListener('click', () => {
-    AudioEngine.playClick();
-    saveProfile(document.getElementById('profile-name-input').value || profile.name, btn.dataset.skin);
-  });
-});
-
 document.getElementById('btn-profile').addEventListener('click', () => {
   AudioEngine.playClick();
   syncProfileUI();
@@ -814,6 +841,7 @@ document.getElementById('btn-leave-yes').addEventListener('click', () => {
   AudioEngine.playClick();
   document.getElementById('leave-modal').classList.add('hidden');
   Network.leaveRoom();
+  hideTurnBanner();
   currentRoomCode = null;
   gameState = null;
   myReady = false;
