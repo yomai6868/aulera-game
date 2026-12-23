@@ -1,5 +1,5 @@
 // =========================================================================
-// PIXEL-ART SKINS (CAT & DOG) + SEARCHABLE ANIMATED GIF LIBRARY
+// PURE PIXEL-ART BITMAPS: TITLE LOGO, SKINS, CARDS, ICONS & GIF CATALOG
 // =========================================================================
 const SKINS = {};
 
@@ -20,6 +20,113 @@ function makePixelDataURL(grid, palette, scale = 8) {
   }
   return c.toDataURL();
 }
+
+const BITMAP_FONT = {
+  B: ['11110','10001','10001','11110','10001','10001','11110'],
+  L: ['10000','10000','10000','10000','10000','10000','11111'],
+  O: ['01110','10001','10001','10001','10001','10001','01110'],
+  C: ['01111','10000','10000','10000','10000','10000','01111'],
+  K: ['10001','10010','10100','11000','10100','10010','10001'],
+  A: ['01110','10001','10001','11111','10001','10001','10001'],
+  R: ['11110','10001','10001','11110','10100','10010','10001'],
+  D: ['11110','10001','10001','10001','10001','10001','11110']
+};
+
+function makeCubicTitleDataURL(text, scale = 8) {
+  const letterW = 5, letterH = 7, gap = 1, pad = 1;
+  const gridW = text.length * (letterW + gap) - gap + pad * 2;
+  const gridH = letterH + pad * 2;
+  const filled = Array.from({ length: gridH }, () => Array(gridW).fill(0));
+  for (let i = 0; i < text.length; i++) {
+    const ch = BITMAP_FONT[text[i]];
+    if (!ch) continue;
+    const ox = pad + i * (letterW + gap);
+    for (let y = 0; y < letterH; y++) {
+      for (let x = 0; x < letterW; x++) {
+        if (ch[y][x] === '1') filled[pad + y][ox + x] = 1;
+      }
+    }
+  }
+  const c = document.createElement('canvas');
+  c.width = gridW * scale;
+  c.height = gridH * scale;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#000000';
+  for (let y = 0; y < gridH; y++) {
+    for (let x = 0; x < gridW; x++) {
+      if (filled[y][x]) continue;
+      let touch = false;
+      for (let dy = -1; dy <= 1 && !touch; dy++) {
+        for (let dx = -1; dx <= 1 && !touch; dx++) {
+          const ny = y + dy, nx = x + dx;
+          if (ny >= 0 && ny < gridH && nx >= 0 && nx < gridW && filled[ny][nx]) touch = true;
+        }
+      }
+      if (touch) ctx.fillRect(x * scale, y * scale, scale, scale);
+    }
+  }
+  ctx.fillStyle = '#ffffff';
+  for (let y = 0; y < gridH; y++) {
+    for (let x = 0; x < gridW; x++) {
+      if (filled[y][x]) ctx.fillRect(x * scale, y * scale, scale, scale);
+    }
+  }
+  return c.toDataURL();
+}
+
+const TITLE_DATA_URL = makeCubicTitleDataURL('BLOCKBOARD', 8);
+
+const ICONS = {
+  emerald: makePixelDataURL([
+    '..KKK..',
+    '.KGGGK.',
+    'KGLGGGK',
+    'KGGGGDK',
+    'KGGDDDK',
+    '.KDDDK.',
+    '..KKK..'
+  ], { K: '#000', G: '#22c55e', L: '#86efac', D: '#15803d' }, 4),
+
+  sword: makePixelDataURL([
+    '....KKK',
+    '...KWWK',
+    '..KWWK.',
+    '.KWWK..',
+    'KBBK...',
+    'KDK....',
+    'KK.....'
+  ], { K: '#000', W: '#e5e7eb', B: '#92400e', D: '#78350f' }, 4),
+
+  heart: makePixelDataURL([
+    '.KK.KK.',
+    'KRRKRRK',
+    'KRWRRRK',
+    'KRRRRRK',
+    '.KRRRK.',
+    '..KRK..',
+    '...K...'
+  ], { K: '#000', R: '#ef4444', W: '#fecaca' }, 4),
+
+  crossRed: makePixelDataURL([
+    '..KKK..',
+    '..KRK..',
+    'KKKRKKK',
+    'KRRRRRK',
+    'KKKRKKK',
+    '..KRK..',
+    '..KKK..'
+  ], { K: '#000', R: '#ef4444' }, 4),
+
+  crossBlue: makePixelDataURL([
+    '..KKK..',
+    '..KBK..',
+    'KKKBKKK',
+    'KBBBBBK',
+    'KKKBKKK',
+    '..KBK..',
+    '..KKK..'
+  ], { K: '#000', B: '#3b82f6' }, 4)
+};
 
 SKINS.cat = makePixelDataURL([
   'K.K..K.K',
@@ -42,6 +149,31 @@ SKINS.dog = makePixelDataURL([
   '.KLLLLK.',
   '..KKKK..'
 ], { K: '#000000', B: '#8d5524', L: '#d9a066' });
+
+// Minecraft-themed Cards Catalog
+const CARD_CATALOG = [
+  {
+    id: 'pig',
+    name: 'PIG',
+    rarity: 'COMMON',
+    maxCopies: 40,
+    cost: 1,
+    attack: 1,
+    health: 1,
+    moveRange: 1,
+    attackRange: 1,
+    sprite: makePixelDataURL([
+      'PPPPPPPP',
+      'PPPPPPPP',
+      'PPPPPPPP',
+      'KWKPPKWK',
+      'PPDDDDPP',
+      'PPDKDKPP',
+      'PPDDDDPP',
+      'PPPPPPPP'
+    ], { K: '#000000', P: '#f39cb2', D: '#e56d92', W: '#ffffff' })
+  }
+];
 
 const GIF_CATALOG = [
   { tag: 'wave hello hi',   label: 'WAVE',  url: 'https://media.giphy.com/media/v1.Y2lkPTc5MGI3NjExaXJqOXQ2azV1eW9qMm16aXVzZ3h2c3M3Z2R3bGF1a2x4dTF1bCZlcD12MV9pbnRlcm5hbF9naWZfYnlfaWQmY3Q9Zw/xT9IgG50Fb7Mi0prBC/giphy.gif' },

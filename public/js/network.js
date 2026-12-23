@@ -4,46 +4,27 @@
 const Network = (() => {
   const socket = io();
 
-  function createRoom(profile, cb) {
-    socket.emit('create-room', profile, cb);
-  }
+  function getId() { return socket.id; }
+  function createRoom(profile, deck, cb) { socket.emit('create-room', { ...profile, deck }, cb); }
+  function joinRoom(code, profile, deck, cb) { socket.emit('join-room', { code, name: profile.name, skin: profile.skin, deck }, cb); }
+  function updateProfile(profile, deck) { socket.emit('update-profile', { ...profile, deck }); }
+  function toggleReady(cb) { socket.emit('toggle-ready', cb); }
+  function placeCard(handIndex, x, y, cb) { socket.emit('place-card', { handIndex, x, y }, cb); }
+  function moveOrAttack(uid, tx, ty, cb) { socket.emit('move-or-attack', { uid, tx, ty }, cb); }
+  function sendChat(type, content) { socket.emit('chat-message', { type, content }); }
+  function leaveRoom() { socket.emit('leave-room'); }
 
-  function joinRoom(code, profile, cb) {
-    socket.emit('join-room', { code, name: profile.name, skin: profile.skin }, cb);
-  }
-
-  function updateProfile(profile) {
-    socket.emit('update-profile', profile);
-  }
-
-  function sendChat(type, content) {
-    socket.emit('chat-message', { type, content });
-  }
-
-  function leaveRoom() {
-    socket.emit('leave-room');
-  }
-
-  function onPlayersUpdated(cb) {
-    socket.on('players-updated', cb);
-  }
-
-  function onChatMessage(cb) {
-    socket.on('chat-message', cb);
-  }
-
-  function onSystemMessage(cb) {
-    socket.on('system-message', cb);
-  }
+  function onPlayersUpdated(cb) { socket.on('players-updated', cb); }
+  function onChatMessage(cb) { socket.on('chat-message', cb); }
+  function onSystemMessage(cb) { socket.on('system-message', cb); }
+  function onMatchStarted(cb) { socket.on('match-started', cb); }
+  function onGameUpdated(cb) { socket.on('game-updated', cb); }
+  function onYourHand(cb) { socket.on('your-hand', cb); }
 
   return {
-    createRoom,
-    joinRoom,
-    updateProfile,
-    sendChat,
-    leaveRoom,
-    onPlayersUpdated,
-    onChatMessage,
-    onSystemMessage
+    getId, createRoom, joinRoom, updateProfile, toggleReady,
+    placeCard, moveOrAttack, sendChat, leaveRoom,
+    onPlayersUpdated, onChatMessage, onSystemMessage,
+    onMatchStarted, onGameUpdated, onYourHand
   };
 })();

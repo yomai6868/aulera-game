@@ -16,7 +16,7 @@
   <!-- ==================== MAIN MENU ==================== -->
   <section id="main-screen" class="screen active bg-blue">
     <div class="title-wrap">
-      <h1 class="game-title bouncing">BLOCKBOARD</h1>
+      <img id="blockboard-title-img" class="title-pixel-img bouncing" alt="BLOCKBOARD" />
     </div>
 
     <div class="menu-buttons">
@@ -25,6 +25,9 @@
       </button>
       <button id="btn-join-room" class="pixel-btn">
         <span class="btn-text">JOIN ROOM</span>
+      </button>
+      <button id="btn-deck" class="pixel-btn deck-menu-btn">
+        <span class="btn-text">DECK</span>
       </button>
     </div>
 
@@ -63,6 +66,30 @@
     </div>
   </section>
 
+  <!-- ==================== DECK BUILDER ==================== -->
+  <section id="deck-screen" class="screen bg-purple">
+    <header class="room-header">
+      <button id="btn-deck-back" class="small-pixel-btn leave-btn">BACK</button>
+      <div class="room-code-display">
+        <span class="label">DECK</span>
+        <span id="deck-count-text" class="code">0/40</span>
+      </div>
+      <button id="btn-deck-clear" class="small-pixel-btn">CLEAR</button>
+    </header>
+
+    <div class="deck-layout">
+      <aside class="panel-box deck-collection">
+        <h2 class="panel-title">CARDS</h2>
+        <div id="card-collection-grid" class="card-grid"></div>
+      </aside>
+
+      <div class="panel-box deck-slots-panel">
+        <h2 class="panel-title">YOUR DECK (<span id="deck-slot-count">0</span> / 40)</h2>
+        <div id="deck-slots-grid" class="deck-slots-grid"></div>
+      </div>
+    </div>
+  </section>
+
   <!-- ==================== ROOM LOBBY ==================== -->
   <section id="room-screen" class="screen bg-purple">
     <header class="room-header">
@@ -71,11 +98,10 @@
         <span class="label">ROOM</span>
         <span id="room-code-text" class="code">----</span>
       </div>
-      <div class="spacer"></div>
+      <button id="btn-room-edit-deck" class="small-pixel-btn deck-small-btn">EDIT DECK</button>
     </header>
 
     <div class="room-layout">
-      <!-- LEFT: Skin selector & self profile -->
       <aside class="room-left panel-box">
         <h2 class="panel-title">SKIN</h2>
         <div class="skin-preview-box">
@@ -92,9 +118,10 @@
             <span>DOG</span>
           </button>
         </div>
+
+        <button id="btn-suit-up" class="suit-up-btn">SUIT UP</button>
       </aside>
 
-      <!-- RIGHT: Chat + Players list -->
       <div class="room-right">
         <div class="chat-box panel-box">
           <div id="chat-messages" class="chat-messages"></div>
@@ -118,10 +145,30 @@
         </div>
 
         <div class="players-box panel-box">
-          <h2 class="panel-title">PLAYERS (<span id="player-count">0</span>)</h2>
+          <h2 class="panel-title">PLAYERS (<span id="player-count">0</span> / 4)</h2>
           <div id="players-list" class="players-list"></div>
         </div>
       </div>
+    </div>
+  </section>
+
+  <!-- ==================== GAME BOARD SCREEN ==================== -->
+  <section id="game-screen" class="screen bg-purple">
+    <header class="game-hud-top">
+      <button id="btn-game-leave" class="small-pixel-btn leave-btn">LEAVE</button>
+      <div class="emerald-badge">
+        <img id="hud-emerald-icon" alt="Emerald" />
+        <span id="hud-emerald-count">1</span>
+      </div>
+      <div id="game-status-text" class="game-status-text">PLACE OR MOVE A CARD</div>
+    </header>
+
+    <div class="board-viewport">
+      <div id="game-board" class="game-board"></div>
+    </div>
+
+    <div class="game-hand-bar panel-box">
+      <div id="game-hand" class="game-hand"></div>
     </div>
   </section>
 
@@ -162,10 +209,7 @@
     </div>
   </div>
 
-  <!-- Socket.IO client automatically served by server.js -->
   <script src="/socket.io/socket.io.js"></script>
-
-  <!-- Modular game scripts -->
   <script src="js/audio.js"></script>
   <script src="js/sprites.js"></script>
   <script src="js/transition.js"></script>
