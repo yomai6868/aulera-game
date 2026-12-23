@@ -52,8 +52,13 @@ function conjure(g, ownerId, entry, count = 1) {
 }
 
 function effect(code, type, unit, by) {
-  const fx = by && rooms.get(code).players.get(by.ownerId)?.skin;
-  io.to(code).emit('combat', { type, uid: unit.uid, x: unit.x, y: unit.y, fx });
+  const room = rooms.get(code);
+  const fx = by && room && room.players.get(by.ownerId)?.skin;
+  io.to(code).emit('combat', {
+    type, uid: unit.uid, x: unit.x, y: unit.y, fx,
+    roomCode: code, roomInstanceId: room ? room.instanceId : null,
+    matchId: room && room.game ? room.game.matchId : null
+  });
 }
 
 // damage from a card (attack or explosion). Returns true if the victim died.
@@ -165,6 +170,8 @@ function buildBoardLayout(playerCount) {
 
 const TURN_DURATION_SEC = 45;
 const roomTimers = new Map();
+let nextMatchId = 1;
+let nextRoomInstanceId = 1;
 
 function clearRoomTimer(code) {
   const existing = roomTimers.get(code);
@@ -191,7 +198,7 @@ function startTurnTimer(code) {
     const game = r.game;
     const left = Math.max(0, Math.ceil((game.turnDeadline - Date.now()) / 1000));
     game.timeLeft = left;
-    io.to(code).emit('turn-timer', { timeLeft: left, turnNumber: game.turnNumber });
+    io.to(code).emit('turn-timer', { timeLeft: left, turnNumber: game.turnNumber, roomCode: code, roomInstanceId: r.instanceId, matchId: game.matchId });
     if (left <= 0) {
       clearRoomTimer(code);
       finishTurn(code, game.turnOrder[game.turnIndex]);
@@ -206,6 +213,9 @@ function getGameSnapshot(room) {
   if (!g) return null;
   const currentTurnId = g.turnOrder[g.turnIndex];
   return {
+    roomCode: room.code,
+    roomInstanceId: room.instanceId,
+    matchId: g.matchId,
     layout: g.layout,
     roomSkin: room.skin,
     soulQuota: g.quota,
@@ -236,7 +246,7 @@ function sendPrivateHands(room) {
   g.turnOrder.forEach((id) => {
     const p = room.players.get(id);
     if (p && !p.isBot) {
-      io.to(id).emit('your-hand', g.hands[id] || []);
+      io.to(id).emit('your-hand', { hand: g.hands[id] || [], roomCode: room.code, roomInstanceId: room.instanceId, matchId: g.matchId });
     }
   });
 }
@@ -264,9 +274,12 @@ function endMatch(code, winnerId) {
   const winnerName = room.players.get(winnerId)?.name || 'PLAYER';
   // wait for the takedown animation before closing the board
   setTimeout(() => {
+    // The room code may be reused after a room is deleted. Never let a delayed
+    // result from this match leak into a newer room with the same short code.
+    if (rooms.get(code) !== room || room.game !== g) return;
     room.game = null;
     room.players.forEach((p) => { if (!p.isBot) p.ready = false; });
-    io.to(code).emit('match-over', { winnerId, winnerName, stake: g.stake });
+    io.to(code).emit('match-over', { winnerId, winnerName, stake: g.stake, roomCode: code, roomInstanceId: room.instanceId, matchId: g.matchId });
     io.to(code).emit('players-updated', getPlayers(code));
   }, 1000);
 }
@@ -425,6 +438,7 @@ function startMatch(code) {
 
   const ranked = turnOrder.every(id => !room.players.get(id).isBot);
   room.game = {
+    matchId: `${room.instanceId}:${nextMatchId++}`,
     stake: ranked ? room.stake : 0,
     souls: {},
     decks: Object.fromEntries(turnOrder.map(id => [id, [...(room.players.get(id).deck || ['pig'])]])),
@@ -529,6 +543,8 @@ io.on('connection', (socket) => {
     };
 
     rooms.set(code, {
+      code,
+      instanceId: `room-${nextRoomInstanceId++}`,
       players: new Map([[socket.id, player]]),
       ownerId: socket.id,
       skin: 'garden',
@@ -539,7 +555,7 @@ io.on('connection', (socket) => {
     socket.join(code);
     socket.data.roomCode = code;
 
-    if (ack) ack({ ok: true, code, players: getPlayers(code) });
+    if (ack) ack({ ok: true, code, roomInstanceId: rooms.get(code).instanceId, players: getPlayers(code) });
     sendRoomInfo(code);
   });
 
@@ -576,7 +592,7 @@ io.on('connection', (socket) => {
     const players = getPlayers(cleanCode);
     io.to(cleanCode).emit('players-updated', players);
     io.to(cleanCode).emit('system-message', `${player.name} joined the room.`);
-    if (ack) ack({ ok: true, code: cleanCode, players });
+    if (ack) ack({ ok: true, code: cleanCode, roomInstanceId: room.instanceId, players });
     sendRoomInfo(cleanCode);
   });
 
@@ -624,7 +640,7 @@ io.on('connection', (socket) => {
       || (g.souls[socket.id] || 0) < def.souls || g.hands[socket.id].length >= HAND_MAX) return cb({ ok: false });
     g.souls[socket.id] -= def.souls;
     g.hands[socket.id].push(id);
-    socket.emit('your-hand', g.hands[socket.id]);
+    socket.emit('your-hand', { hand: g.hands[socket.id], roomCode: room.code, roomInstanceId: room.instanceId, matchId: g.matchId });
     io.to(socket.data.roomCode).emit('game-updated', getGameSnapshot(room));
     cb({ ok: true });
   });
@@ -751,7 +767,7 @@ io.on('connection', (socket) => {
     makeUnit(g, socket.id, cardId, x, y);
 
     io.to(code).emit('game-updated', getGameSnapshot(room));
-    socket.emit('your-hand', hand);
+    socket.emit('your-hand', { hand: hand, roomCode: code, roomInstanceId: room.instanceId, matchId: g.matchId });
     if (cb) cb({ ok: true });
   });
 

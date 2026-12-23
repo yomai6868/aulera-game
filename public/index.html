@@ -6,7 +6,7 @@
   <title>BLOCKBOARD</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Silkscreen:wght@400;700&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Silkscreen:wght@400;700&family=VT323&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="style.css" />
   <link rel="stylesheet" href="shop.css" />
 <!-- BB3D-OVERRIDE-CSS-START -->
@@ -220,6 +220,31 @@
     <button id="btn-preview-unlock" class="small-pixel-btn bot-btn">PREVIEW UNLOCK (FREE)</button>
     <h2 class="panel-title">SKINS</h2>
     <div id="skin-shop"></div>
+  </section>
+
+  <!-- ==================== FULL-SCREEN CARD INSPECTOR ==================== -->
+  <section id="card-inspector" class="card-inspector hidden" role="dialog" aria-modal="true" aria-labelledby="card-inspect-title">
+    <header class="card-inspector-header">
+      <div>
+        <div id="card-inspect-category" class="card-inspector-category">CARD COLLECTION</div>
+        <h1 id="card-inspect-title">CARD NAME</h1>
+        <p id="card-inspect-subtitle">RARITY • CLASS</p>
+      </div>
+      <div class="card-inspector-header-actions">
+        <span id="card-inspect-counter">1 / 1</span>
+        <button id="btn-card-inspect-close" class="small-pixel-btn" type="button" aria-label="Close card inspector">CLOSE ✕</button>
+      </div>
+    </header>
+    <div class="card-inspector-main">
+      <button id="btn-card-inspect-prev" class="card-inspector-arrow" type="button" aria-label="Previous card">‹</button>
+      <div class="card-inspector-center">
+        <div id="card-inspect-stage" class="card-inspector-stage" aria-label="3D card preview"></div>
+        <p class="card-inspector-hint">DRAG TO ROTATE  •  CLICK THE CARD TO FLIP</p>
+        <p id="card-inspect-description" class="card-inspector-description"></p>
+      </div>
+      <button id="btn-card-inspect-next" class="card-inspector-arrow" type="button" aria-label="Next card">›</button>
+    </div>
+    <footer class="card-inspector-footer">BROWSE THE COLLECTION</footer>
   </section>
 
   <!-- ==================== PROFILE MODAL ==================== -->

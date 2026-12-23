@@ -48,6 +48,7 @@
     syncRaf: 0,
     wrappedUnlock: false,
     wrappedCombat: false,
+    activeMatchId: null,
     activeVaultType: 'trial',
     vaultOverlayBound: false
   };
@@ -315,6 +316,24 @@
     });
   }
 
+  // Called at both match boundaries. This clears the Three.js scene's identity
+  // cache as well as its actual meshes, so u_1 in a later match is a new unit.
+  function resetMatch(matchId) {
+    if (state.syncRaf) {
+      cancelAnimationFrame(state.syncRaf);
+      state.syncRaf = 0;
+    }
+    state.activeMatchId = matchId || null;
+    state.domUnits = {};
+    state.tileCoords = {};
+    state.lastBoardSig = '';
+    if (state.engine) {
+      if (typeof state.engine.resetBoardState === 'function') state.engine.resetBoardState();
+      else state.engine.clearUnits();
+    }
+    scheduleSync();
+  }
+
   function syncFromState(gs) {
     if (!state.engine || !gs || !gs.layout) return false;
     var biome = global.BlockboardBiomes3D.normalizeBiome(gs.roomSkin || detectBiome());
@@ -374,6 +393,10 @@
 
   function syncFromDOM() {
     if (!state.engine || !state.enabled) return;
+    var currentSnapshot = global.gameState;
+    if (currentSnapshot && currentSnapshot.matchId && state.activeMatchId !== currentSnapshot.matchId) {
+      resetMatch(currentSnapshot.matchId);
+    }
     var boardEl = state.gameBoard || document.getElementById('game-board');
     if (!boardEl) return;
 
@@ -486,7 +509,7 @@
       if (boardEl) tileEl = boardEl.querySelector('.board-tile[data-key="' + gx + ',' + gz + '"]');
     }
     if (!tileEl) return;
-    // Delegate click to card element if occupied (select unit / attack enemy), else tile (move / place)
+    // The DOM card click keeps normal selection/attack behavior and opens its card inspector.
     var cardEl = tileEl.querySelector('[data-uid]');
     if (cardEl && typeof cardEl.click === 'function') cardEl.click();
     else if (typeof tileEl.click === 'function') tileEl.click();
@@ -752,6 +775,9 @@
       state.engine = null;
     }
     state.enabled = false;
+    state.activeMatchId = null;
+    state.domUnits = {};
+    state.tileCoords = {};
     applyLayoutMode();
     if (state.canvas && state.canvas.parentNode) state.canvas.parentNode.removeChild(state.canvas);
     if (state.hudBar && state.hudBar.parentNode) state.hudBar.parentNode.removeChild(state.hudBar);
@@ -779,6 +805,7 @@
     syncFromState: syncFromState,
     openVault: openVault,
     closeVault: closeVault,
+    resetMatch: resetMatch,
     resolveCardName: resolveCardName,
     getEngine: function () { return state.engine; },
     getVaultEngine: function () { return state.vaultEngine; },

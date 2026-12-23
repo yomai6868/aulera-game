@@ -118,7 +118,10 @@ Network.on('account', a => {
   renderDeck();
 });
 
-Network.on('match-over', ({ winnerId, winnerName, stake }) => {
+Network.on('match-over', ({ winnerId, winnerName, stake, roomCode, roomInstanceId, matchId }) => {
+  // Ignore late results from a room/match the player has already left.
+  if (!roomCode || roomCode !== currentRoomCode || roomInstanceId !== currentRoomInstanceId || !matchId || matchId !== currentMatchId) return;
+  if (typeof window.closeCardViewer === 'function') window.closeCardViewer();
   const won = winnerId === Network.getId();
   const box = make('div', 'unlock');
   box.append(make('h1', '', won ? 'YOU WIN!' : `${winnerName} WINS!`), make('div', '', stake ? `${won ? '+' : '-'}${stake} KEYS` : 'NO KEYS AT STAKE'), make('div', '', 'CLICK TO CONTINUE'));
@@ -127,6 +130,16 @@ Network.on('match-over', ({ winnerId, winnerName, stake }) => {
   box.onclick = () => {
     box.remove();
     gameState = null;
+    window.gameState = null;
+    currentMatchId = null;
+    if (Array.isArray(myHand)) myHand = [];
+    selectedHandIndex = null;
+    selectedUnitUid = null;
+    const board = document.getElementById('game-board');
+    if (board) board.innerHTML = '';
+    const playersStrip = document.getElementById('game-players-strip');
+    if (playersStrip) playersStrip.innerHTML = '';
+    if (window.Blockboard3D && typeof window.Blockboard3D.resetMatch === 'function') window.Blockboard3D.resetMatch(null);
     myReady = false;
     syncReadyUI();
     AudioEngine.setMusicTrack('room');

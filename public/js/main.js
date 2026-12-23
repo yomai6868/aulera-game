@@ -1,7 +1,42 @@
 // =========================================================================
 // BLOCKBOARD UI, STACKED DECK BUILDER, TURN-BASED BOARD & BOTS
 // =========================================================================
-const EMOJIS = ['😀','😂','😊','🥹','😍','😎','🤔','😭','💀','🥳','🙌','👏','👀','👍','👎','❤️','💜','🔥','✨','⭐','🎮','🐱','🐶','🐸','🦊','👻'];
+const PIXEL_EMOJI_DEFS = [
+  { id: 'smile', label: 'Smile', rows: ['..YYYY..','.YYYYYY.','YYKYYKYY','YYKYYKYY','YYYYYYYY','YKYKKYYY','.YKKKKY.','..YYYY..'], colors: { Y: '#ffd54a', K: '#25202e' } },
+  { id: 'laugh', label: 'Laugh', rows: ['..YYYY..','.YYYYYY.','YKKYYKKY','YKKYYKKY','YYYYYYYY','YKKKKKKY','.YKKKKY.','..YYYY..'], colors: { Y: '#ffd54a', K: '#25202e' } },
+  { id: 'love', label: 'Love', rows: ['.RR..RR.','RRRRRRRR','RRRRRRRR','.RRRRRR.','..RRRR..','...RR...','....R...','........'], colors: { R: '#f04465' } },
+  { id: 'cool', label: 'Cool', rows: ['..YYYY..','.YYYYYY.','YYKKKKYY','YKKKKKKY','YYYYYYYY','YKKKKKKY','.YKKKKY.','..YYYY..'], colors: { Y: '#ffd54a', K: '#171923' } },
+  { id: 'cry', label: 'Cry', rows: ['..YYYY..','.YYYYYY.','YYKYYKYY','YYKYYKYY','YYYYYYYY','YYKKKKYY','.YYKKYY.','..YBBY..'], colors: { Y: '#ffd54a', K: '#25202e', B: '#43b8ff' } },
+  { id: 'angry', label: 'Angry', rows: ['..RRRR..','.RRRRRR.','RRKKKKRR','RKKRRKKR','RRRRRRRR','RRKKKKRR','.RRRRRR.','..RRRR..'], colors: { R: '#ef5b4f', K: '#291b26' } },
+  { id: 'ghost', label: 'Ghost', rows: ['..WWWW..','.WWWWWW.','WWKWWKWW','WWKWWKWW','WWWWWWWW','WWWWWWWW','WW.WW.WW','W..W..W.'], colors: { W: '#f6f7ff', K: '#242033' } },
+  { id: 'skull', label: 'Skull', rows: ['..WWWW..','.WWWWWW.','WWKWWKWW','WWKWWKWW','.WWWWWW.','..WKKW..','..W..W..','..W..W..'], colors: { W: '#f1f1e8', K: '#25202e' } },
+  { id: 'fire', label: 'Fire', rows: ['...R....','..ROR...','..ROR...','.ROOOR..','.ROYYOR.','ROYYYYOR','ROYYYYOR','.RR..RR.'], colors: { R: '#ef493c', O: '#ff9e35', Y: '#ffe05a' } },
+  { id: 'spark', label: 'Sparkle', rows: ['...Y....','...Y....','Y..Y..Y.','.YYYYY..','..YYY...','.YYYYY..','Y..Y..Y.','...Y....'], colors: { Y: '#ffeb74' } },
+  { id: 'thumbsup', label: 'Thumbs up', rows: ['....YY..','...YYY..','..YYYY..','..YYYY..','..YYYY..','YYYYYYY.','YKKKKKY.','.YYYYY..'], colors: { Y: '#ffd05a', K: '#5b392e' } },
+  { id: 'cat', label: 'Cat', rows: ['K......K','KK....KK','KWW..WWK','KWW..WWK','K..KK..K','K.WWWW.K','.K....K.','..KKKK..'], colors: { K: '#292536', W: '#f4c9a8' } },
+  { id: 'frog', label: 'Frog', rows: ['.GG..GG.','GGGGGGGG','GGWGGWGG','GGWGGWGG','GGGGGGGG','GKKKKKKG','.G....G.','..GGGG..'], colors: { G: '#63d46b', W: '#fff8d6', K: '#263b2b' } },
+  { id: 'zap', label: 'Zap', rows: ['....YY..','...YYY..','..YYY...','.YYYYY..','...YYY..','..YYY...','.YY.....','YY......'], colors: { Y: '#ffe65b' } },
+  { id: 'party', label: 'Party', rows: ['...PPP..','..PPPPP.','.PPPPPPP','..PPPPP.','...PPP..','..Y...Y.','.Y.....Y','Y.......'], colors: { P: '#e68aff', Y: '#ffe05a' } },
+  { id: 'heart', label: 'Heart', rows: ['.RR..RR.','RRRRRRRR','RRRRRRRR','RRRRRRRR','.RRRRRR.','..RRRR..','...RR...','....R...'], colors: { R: '#f04465' } }
+];
+
+function makePixelEmojiSvg(def) {
+  const rects = [];
+  def.rows.forEach((row, y) => {
+    Array.from(row).forEach((pixel, x) => {
+      const color = def.colors[pixel];
+      if (color) rects.push(`<rect x="${x}" y="${y}" width="1" height="1" fill="${color}"/>`);
+    });
+  });
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8" shape-rendering="crispEdges">${rects.join('')}</svg>`;
+  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+}
+
+const PIXEL_EMOJIS = Object.fromEntries(PIXEL_EMOJI_DEFS.map(def => [def.id, {
+  ...def,
+  src: makePixelEmojiSvg(def),
+  token: `:${def.id}:`
+}]));
 const DECK_LIMIT = 32;
 const ownsCard = c => c.cls === 'neutral' || (typeof account !== 'undefined' && account.cards.includes(c.id));
 const PATTERNS = { cross: 'Rhombus', cross2: 'Large rhombus', rook: 'Infinite rhombus', circle: 'Circular', square: 'Square',
@@ -20,9 +55,12 @@ try {
 
 let deckReturnScreen = 'main-screen';
 let currentRoomCode = null;
+let currentRoomInstanceId = null;
 let myReady = false;
 
 let gameState = null;
+window.gameState = null;
+let currentMatchId = null;
 let myHand = [];
 let selectedHandIndex = null;
 let selectedUnitUid = null;
@@ -116,8 +154,153 @@ function createCardElement(cardDef, { onClick, borderColor, hpOverride } = {}) {
     AudioEngine.playFlip();
     el.classList.toggle('flipped');
     if (onClick) onClick(el);
+    // Only placed board pieces have a unit ID; hand/deck cards stay interactive as before.
+    const unitId = el.dataset.uid;
+    const snapshot = window.gameState;
+    if (unitId && snapshot && Array.isArray(snapshot.units) && typeof window.openCardViewer === 'function') {
+      const unit = snapshot.units.find(entry => String(entry.uid) === String(unitId));
+      if (unit) window.openCardViewer(unit.cardId, unit);
+    }
   });
   return el;
+}
+
+// Full-screen, draggable 3D card inspector opened from a living board unit.
+let inspectedCardIndex = -1;
+let inspectedUnitSnapshot = null;
+let inspectorRotationX = 0;
+let inspectorRotationY = -18;
+
+function renderCardInspector() {
+  if (inspectedCardIndex < 0 || !CARD_CATALOG.length) return;
+  const def = CARD_CATALOG[inspectedCardIndex];
+  const liveUnit = inspectedUnitSnapshot && inspectedUnitSnapshot.cardId === def.id ? inspectedUnitSnapshot : null;
+  const cardDefinition = liveUnit
+    ? { ...def, health: liveUnit.maxHp || def.health, attack: liveUnit.attack ?? def.attack }
+    : def;
+  const stage = document.getElementById('card-inspect-stage');
+  const title = document.getElementById('card-inspect-title');
+  const subtitle = document.getElementById('card-inspect-subtitle');
+  const description = document.getElementById('card-inspect-description');
+  const counter = document.getElementById('card-inspect-counter');
+  const category = document.getElementById('card-inspect-category');
+  if (!stage || !title || !subtitle || !description) return;
+
+  title.textContent = def.name;
+  subtitle.textContent = `${def.rarity || 'CARD'}  •  ${def.cls || 'UNKNOWN'}`;
+  description.textContent = def.description || 'A card in the Blockboard collection.';
+  category.textContent = liveUnit ? `ON THE BOARD  •  ${liveUnit.hp} HP` : 'CARD COLLECTION';
+  counter.textContent = `${inspectedCardIndex + 1} / ${CARD_CATALOG.length}`;
+
+  const card = createCardElement(cardDefinition, {
+    hpOverride: liveUnit ? liveUnit.hp : cardDefinition.health
+  });
+  card.classList.add('card-inspector-card');
+  const hover = card.querySelector('.bb-card-hover-name');
+  if (hover) hover.remove();
+  stage.innerHTML = '';
+  stage.appendChild(card);
+
+  const inner = card.querySelector('.bb-card-inner');
+  const applyRotation = () => {
+    if (!inner) return;
+    const flip = card.classList.contains('flipped') ? 180 : 0;
+    inner.style.transform = `rotateX(${inspectorRotationX}deg) rotateY(${inspectorRotationY + flip}deg)`;
+  };
+  applyRotation();
+  card.addEventListener('click', () => requestAnimationFrame(applyRotation));
+
+  let dragging = false;
+  let moved = false;
+  let lastX = 0;
+  let lastY = 0;
+  stage.onpointerdown = (event) => {
+    dragging = true;
+    moved = false;
+    lastX = event.clientX;
+    lastY = event.clientY;
+    stage.setPointerCapture(event.pointerId);
+  };
+  stage.onpointermove = (event) => {
+    if (!dragging || !stage.hasPointerCapture(event.pointerId)) return;
+    const dx = event.clientX - lastX;
+    const dy = event.clientY - lastY;
+    lastX = event.clientX;
+    lastY = event.clientY;
+    if (Math.abs(dx) + Math.abs(dy) > 2) moved = true;
+    inspectorRotationY += dx * 0.7;
+    inspectorRotationX = Math.max(-55, Math.min(55, inspectorRotationX - dy * 0.55));
+    applyRotation();
+  };
+  stage.onpointerup = (event) => {
+    dragging = false;
+    if (stage.hasPointerCapture(event.pointerId)) stage.releasePointerCapture(event.pointerId);
+    if (moved) {
+      const suppressFlip = (clickEvent) => {
+        clickEvent.preventDefault();
+        clickEvent.stopImmediatePropagation();
+        stage.removeEventListener('click', suppressFlip, true);
+      };
+      stage.addEventListener('click', suppressFlip, true);
+    }
+  };
+  stage.onpointercancel = () => { dragging = false; };
+}
+
+function openCardViewer(cardId, unitSnapshot = null) {
+  const cleanId = String(cardId || '').split(':')[0];
+  const index = CARD_CATALOG.findIndex(card => card.id === cleanId);
+  if (index < 0) return;
+  inspectedCardIndex = index;
+  inspectedUnitSnapshot = unitSnapshot ? { ...unitSnapshot } : null;
+  inspectorRotationX = 0;
+  inspectorRotationY = -18;
+  renderCardInspector();
+  document.getElementById('card-inspector').classList.remove('hidden');
+  document.body.classList.add('card-inspector-open');
+}
+
+function closeCardViewer() {
+  const overlay = document.getElementById('card-inspector');
+  if (overlay) overlay.classList.add('hidden');
+  document.body.classList.remove('card-inspector-open');
+  inspectedUnitSnapshot = null;
+}
+
+window.closeCardViewer = closeCardViewer;
+
+function stepCardViewer(direction) {
+  if (!CARD_CATALOG.length) return;
+  inspectedCardIndex = (inspectedCardIndex + direction + CARD_CATALOG.length) % CARD_CATALOG.length;
+  inspectedUnitSnapshot = null;
+  inspectorRotationX = 0;
+  inspectorRotationY = -18;
+  renderCardInspector();
+}
+
+window.openCardViewer = openCardViewer;
+
+function resetLocalRoomSession() {
+  closeCardViewer();
+  currentRoomCode = null;
+  currentRoomInstanceId = null;
+  currentMatchId = null;
+  if (typeof hitTimes !== 'undefined') hitTimes.clear();
+  gameState = null;
+  window.gameState = null;
+  myHand = [];
+  lastTurnId = null;
+  selectedHandIndex = null;
+  selectedUnitUid = null;
+  if (window.Blockboard3D && typeof window.Blockboard3D.resetMatch === 'function') window.Blockboard3D.resetMatch(null);
+  const boardEl = document.getElementById('game-board');
+  if (boardEl) boardEl.innerHTML = '';
+  const playersEl = document.getElementById('game-players-strip');
+  if (playersEl) playersEl.innerHTML = '';
+  const gameChatEl = document.getElementById('game-chat-messages');
+  if (gameChatEl) gameChatEl.innerHTML = '';
+  renderGameHand();
+  hideTurnBanner();
 }
 
 const deckSlots = () => deck.reduce((sum, id) => sum + getCardDef(id).slots, 0);
@@ -513,7 +696,32 @@ function appendChatMessage(msg) {
   addChatRow(document.getElementById('game-chat-messages'), msg);
 }
 
+function appendChatTextWithPixelEmojis(container, text) {
+  const raw = String(text ?? '');
+  const tokenPattern = /:([a-z0-9_]+):/gi;
+  let cursor = 0;
+  let match;
+  while ((match = tokenPattern.exec(raw))) {
+    if (match.index > cursor) container.appendChild(document.createTextNode(raw.slice(cursor, match.index)));
+    const emoji = PIXEL_EMOJIS[match[1].toLowerCase()];
+    if (emoji) {
+      const image = document.createElement('img');
+      image.className = 'chat-pixel-emoji';
+      image.src = emoji.src;
+      image.alt = `:${emoji.id}:`;
+      image.title = emoji.label;
+      image.draggable = false;
+      container.appendChild(image);
+    } else {
+      container.appendChild(document.createTextNode(match[0]));
+    }
+    cursor = tokenPattern.lastIndex;
+  }
+  if (cursor < raw.length) container.appendChild(document.createTextNode(raw.slice(cursor)));
+}
+
 function addChatRow(box, msg) {
+  if (!box) return;
   const row = document.createElement('div');
   row.className = 'chat-msg';
   const avatar = document.createElement('img');
@@ -529,7 +737,7 @@ function addChatRow(box, msg) {
   if (msg.type === 'text') {
     const content = document.createElement('span');
     content.className = 'chat-content';
-    content.textContent = msg.content; // Keep the sender's original upper/lower case.
+    appendChatTextWithPixelEmojis(content, msg.content); // Keep original case and render custom pixel emoji tokens.
     body.appendChild(content);
   } else {
     const media = document.createElement('img');
@@ -587,15 +795,22 @@ document.querySelectorAll('[data-skin-img]').forEach(img => {
 function populateEmojiTray(trayId, inputId) {
   const tray = document.getElementById(trayId);
   if (!tray) return;
-  EMOJIS.forEach(emoji => {
+  PIXEL_EMOJI_DEFS.forEach(def => {
+    const emoji = PIXEL_EMOJIS[def.id];
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'emoji-btn';
-    button.textContent = emoji;
+    button.title = def.label;
+    button.setAttribute('aria-label', def.label);
+    const image = document.createElement('img');
+    image.src = emoji.src;
+    image.alt = '';
+    image.draggable = false;
+    button.appendChild(image);
     button.addEventListener('click', () => {
       AudioEngine.playType();
       const input = document.getElementById(inputId);
-      input.value += emoji;
+      input.value += emoji.token;
       input.focus();
     });
     tray.appendChild(button);
@@ -605,6 +820,17 @@ function populateEmojiTray(trayId, inputId) {
 const emojiTray = document.getElementById('emoji-tray');
 populateEmojiTray('emoji-tray', 'chat-input');
 populateEmojiTray('game-chat-emoji-tray', 'game-chat-input');
+['btn-emoji', 'btn-game-chat-emoji'].forEach((buttonId) => {
+  const button = document.getElementById(buttonId);
+  if (!button) return;
+  const icon = document.createElement('img');
+  icon.className = 'emoji-toggle-image';
+  icon.src = PIXEL_EMOJIS.smile.src;
+  icon.alt = '';
+  icon.draggable = false;
+  button.textContent = '';
+  button.appendChild(icon);
+});
 
 // Room skin picker (only the room owner can click it)
 const skinPicker = document.getElementById('room-skin-picker');
@@ -645,28 +871,36 @@ Network.onPlayersUpdated(renderPlayers);
 Network.onChatMessage(appendChatMessage);
 Network.onSystemMessage(appendSystemMessage);
 Network.onMatchStarted((snap) => {
+  // Do not let a delayed snapshot from a room we already left reopen its board.
+  if (!snap || !currentRoomCode || snap.roomCode !== currentRoomCode || snap.roomInstanceId !== currentRoomInstanceId) return;
+  if (window.Blockboard3D && typeof window.Blockboard3D.resetMatch === 'function') {
+    window.Blockboard3D.resetMatch(snap.matchId);
+  }
+  currentMatchId = snap.matchId || null;
+  hitTimes.clear();
   gameState = snap;
-  lastTurnId = snap ? snap.currentTurnId : null;
+  window.gameState = snap;
+  lastTurnId = snap.currentTurnId;
+  myHand = [];
   selectedHandIndex = null;
   selectedUnitUid = null;
   renderGameBoard();
   AudioEngine.setMusicTrack('game');
-  if (snap && snap.currentTurnId === Network.getId()) {
-    announceTurn(900);
-  }
+  if (snap.currentTurnId === Network.getId()) announceTurn(900);
   transitionToScreen('game-screen');
 });
 Network.onGameUpdated((snap) => {
+  if (!snap || !currentRoomCode || snap.roomCode !== currentRoomCode || snap.roomInstanceId !== currentRoomInstanceId) return;
+  // A new match must arrive through match-started; ignore snapshots from a different match.
+  if (!currentMatchId || snap.matchId !== currentMatchId) return;
   const prevTurnId = lastTurnId;
-  // a card we haven't seen before was just put down (by anyone, bots included)
-  if (gameState && snap && snap.units.some(u => !gameState.units.some(o => o.uid === u.uid))) {
+  if (gameState && snap.units.some(u => !gameState.units.some(o => o.uid === u.uid))) {
     AudioEngine.playPlace();
   }
   gameState = snap;
-  lastTurnId = snap ? snap.currentTurnId : null;
-  if (snap && snap.currentTurnId === Network.getId() && prevTurnId !== Network.getId()) {
-    announceTurn();
-  }
+  window.gameState = snap;
+  lastTurnId = snap.currentTurnId;
+  if (snap.currentTurnId === Network.getId() && prevTurnId !== Network.getId()) announceTurn();
   if (!isMyTurn()) {
     hideTurnBanner();
     selectedHandIndex = null;
@@ -675,15 +909,20 @@ Network.onGameUpdated((snap) => {
   renderGameBoard();
   renderGameHand();
 });
-Network.onCombat((payload) => window.playCombat(payload));
-Network.onTurnTimer((data) => {
-  if (gameState && data && data.turnNumber === gameState.turnNumber) {
-    gameState.timeLeft = data.timeLeft;
-  }
-  renderTurnTimer(data ? data.timeLeft : 0);
+Network.onCombat((payload) => {
+  if (!payload || payload.roomCode !== currentRoomCode || payload.roomInstanceId !== currentRoomInstanceId || payload.matchId !== currentMatchId) return;
+  window.playCombat(payload);
 });
-Network.onYourHand((hand) => {
-  myHand = hand || [];
+Network.onTurnTimer((data) => {
+  if (!gameState || !data || data.roomCode !== currentRoomCode || data.roomInstanceId !== currentRoomInstanceId || data.matchId !== currentMatchId) return;
+  if (data.turnNumber === gameState.turnNumber) gameState.timeLeft = data.timeLeft;
+  renderTurnTimer(data.timeLeft);
+});
+Network.onYourHand((payload) => {
+  // Private hands are tagged too, so a queued packet from the previous room
+  // can never overwrite the newly-created match's hand.
+  if (!payload || payload.roomCode !== currentRoomCode || payload.roomInstanceId !== currentRoomInstanceId || payload.matchId !== currentMatchId) return;
+  myHand = Array.isArray(payload.hand) ? payload.hand : [];
   renderGameHand();
 });
 
@@ -694,13 +933,17 @@ document.getElementById('btn-sound').addEventListener('click', (e) => {
 
 document.getElementById('btn-create-room').addEventListener('click', () => {
   AudioEngine.playClick();
+  resetLocalRoomSession();
   Network.createRoom(profile, deck, (res) => {
     if (!res || !res.ok) return;
     currentRoomCode = res.code;
+    currentRoomInstanceId = res.roomInstanceId;
+    currentMatchId = null;
     myReady = false;
     syncReadyUI();
     document.getElementById('room-code-text').textContent = res.code;
     document.getElementById('chat-messages').innerHTML = '';
+    document.getElementById('game-chat-messages').innerHTML = '';
     renderPlayers(res.players);
     appendSystemMessage(`Room ${res.code} created. Add bots or share code!`);
     AudioEngine.setMusicTrack('room');
@@ -789,11 +1032,15 @@ joinConfirm.addEventListener('click', () => {
       document.getElementById('join-error').textContent = (res && res.error) || 'ROOM NOT FOUND';
       return;
     }
+    resetLocalRoomSession();
     currentRoomCode = res.code;
+    currentRoomInstanceId = res.roomInstanceId;
+    currentMatchId = null;
     myReady = false;
     syncReadyUI();
     document.getElementById('room-code-text').textContent = res.code;
     document.getElementById('chat-messages').innerHTML = '';
+    document.getElementById('game-chat-messages').innerHTML = '';
     renderPlayers(res.players);
     AudioEngine.setMusicTrack('room');
     transitionToScreen('room-screen');
@@ -834,10 +1081,11 @@ chatInput.addEventListener('keydown', (e) => {
   if (e.key === 'Enter') sendTextChat();
 });
 
-document.getElementById('btn-emoji').addEventListener('click', () => {
+document.getElementById('btn-emoji').addEventListener('click', (event) => {
   AudioEngine.playClick();
   document.getElementById('gif-tray').classList.add('hidden');
   emojiTray.classList.toggle('hidden');
+  event.currentTarget.setAttribute('aria-expanded', String(!emojiTray.classList.contains('hidden')));
 });
 document.getElementById('btn-gif').addEventListener('click', () => {
   AudioEngine.playClick();
@@ -846,11 +1094,27 @@ document.getElementById('btn-gif').addEventListener('click', () => {
 });
 document.getElementById('gif-search-input').addEventListener('input', (e) => renderGifs(e.target.value));
 
-document.getElementById('btn-game-chat-emoji').addEventListener('click', () => {
+document.getElementById('btn-game-chat-emoji').addEventListener('click', (event) => {
   AudioEngine.playClick();
   document.getElementById('game-chat-gif-tray').classList.add('hidden');
-  document.getElementById('game-chat-emoji-tray').classList.toggle('hidden');
+  const tray = document.getElementById('game-chat-emoji-tray');
+  tray.classList.toggle('hidden');
+  event.currentTarget.setAttribute('aria-expanded', String(!tray.classList.contains('hidden')));
 });
+const gameChatInput = document.getElementById('game-chat-input');
+function sendGameChat() {
+  const message = gameChatInput.value.trim();
+  if (!message) return;
+  AudioEngine.playClick();
+  Network.sendChat('text', message);
+  gameChatInput.value = '';
+  gameChatInput.focus();
+}
+document.getElementById('btn-game-chat-send').addEventListener('click', sendGameChat);
+gameChatInput.addEventListener('keydown', (event) => {
+  if (event.key === 'Enter') sendGameChat();
+});
+
 document.getElementById('btn-game-chat-gif').addEventListener('click', () => {
   AudioEngine.playClick();
   document.getElementById('game-chat-emoji-tray').classList.add('hidden');
@@ -872,6 +1136,20 @@ document.getElementById('chat-image-input').addEventListener('change', (e) => {
   reader.readAsDataURL(file);
 });
 
+document.getElementById('btn-card-inspect-close').addEventListener('click', closeCardViewer);
+document.getElementById('btn-card-inspect-prev').addEventListener('click', () => stepCardViewer(-1));
+document.getElementById('btn-card-inspect-next').addEventListener('click', () => stepCardViewer(1));
+document.getElementById('card-inspector').addEventListener('click', (event) => {
+  if (event.target.id === 'card-inspector') closeCardViewer();
+});
+window.addEventListener('keydown', (event) => {
+  const overlay = document.getElementById('card-inspector');
+  if (!overlay || overlay.classList.contains('hidden')) return;
+  if (event.key === 'Escape') closeCardViewer();
+  else if (event.key === 'ArrowLeft') stepCardViewer(-1);
+  else if (event.key === 'ArrowRight') stepCardViewer(1);
+});
+
 document.getElementById('btn-room-leave').addEventListener('click', () => {
   AudioEngine.playClick();
   document.getElementById('leave-modal').classList.remove('hidden');
@@ -887,14 +1165,8 @@ document.getElementById('btn-leave-no').addEventListener('click', () => {
 document.getElementById('btn-leave-yes').addEventListener('click', () => {
   AudioEngine.playClick();
   document.getElementById('leave-modal').classList.add('hidden');
+  resetLocalRoomSession();
   Network.leaveRoom();
-  hideTurnBanner();
-  currentRoomCode = null;
-  gameState = null;
-  myHand = [];
-  lastTurnId = null;
-  selectedHandIndex = null;
-  selectedUnitUid = null;
   myReady = false;
   syncReadyUI();
   AudioEngine.setMusicTrack('menu');

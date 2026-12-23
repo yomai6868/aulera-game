@@ -281,6 +281,27 @@
       units = {};
     }
 
+    // A new match must not inherit models, floating souls, or combat effects
+    // from the previous match. Unit IDs intentionally restart at u_1 each game.
+    function resetBoardState() {
+      clearUnits();
+      while (deathFxGroup.children.length) {
+        var deathFx = deathFxGroup.children[0];
+        deathFxGroup.remove(deathFx);
+        disposeFx(deathFx);
+      }
+      while (soulFxGroup.children.length) {
+        var soulFx = soulFxGroup.children[0];
+        soulFxGroup.remove(soulFx);
+        disposeFx(soulFx);
+      }
+      deathBursts = [];
+      souls = [];
+      if (boardRef && typeof boardRef.clearHighlights === 'function') boardRef.clearHighlights();
+      hoveredKey = null;
+      resetCamera();
+    }
+
     function spawnUnit(id, cardName, gx, gz, unitOpts) {
       unitOpts = unitOpts || {};
       if (units[id]) removeUnit(id, false);
@@ -769,6 +790,7 @@
       attackUnit: attackUnit,
       removeUnit: removeUnit,
       clearUnits: clearUnits,
+      resetBoardState: resetBoardState,
       getUnits: function () { return units; },
       spawnSoul: spawnSoul,
       showVault: showVault,
