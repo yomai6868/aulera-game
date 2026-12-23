@@ -141,7 +141,6 @@ function renderDeck() {
       <div class="deck-catalog-top">
         <div class="entry-art">
           <span class="card-art"><img class="card-img" src="${card.sprite}" alt="${card.name}" /></span>
-          <div>${statIcon('atk', card.attack)}${statIcon('hp', card.health)}</div>
         </div>
         <div class="entry-chips">
           <span class="stat cls">${card.cls === 'illwilled' ? 'ill-willed' : card.cls}</span>
@@ -159,7 +158,8 @@ function renderDeck() {
 
     const addBtn = document.createElement('button');
     addBtn.className = 'card-mini-btn add';
-    addBtn.textContent = '+ ADD';
+    addBtn.textContent = '+';
+    addBtn.title = 'Add to deck';
     addBtn.addEventListener('click', () => {
       if (deckSlots() + card.slots <= DECK_LIMIT && owned < card.maxCopies) {
         AudioEngine.playClick();
@@ -171,7 +171,8 @@ function renderDeck() {
 
     const remBtn = document.createElement('button');
     remBtn.className = 'card-mini-btn rem';
-    remBtn.textContent = '- REMOVE';
+    remBtn.textContent = '−';
+    remBtn.title = 'Remove from deck';
     remBtn.addEventListener('click', () => {
       const idx = deck.lastIndexOf(card.id);
       if (idx !== -1) {
@@ -184,8 +185,9 @@ function renderDeck() {
 
     if (!ownsCard(card)) {
       addBtn.disabled = true;
-      addBtn.textContent = 'LOCKED';
+      addBtn.title = 'Locked: get it from a vault';
     }
+    actions.insertAdjacentHTML('beforeend', `<div class="entry-stats">${statIcon('atk', card.attack)}${statIcon('hp', card.health)}</div>`);
     actions.append(remBtn, addBtn);
     box.appendChild(actions);
     colGrid.appendChild(box);

@@ -6,7 +6,7 @@
     innerHTML: '<div class="preview-hint">HOVER A CARD</div>' });
   screen.appendChild(panel);
   let shown = null, rx = 0, ry = -20;
-  const turn = () => { const c = panel.querySelector('.card3d'); if (c) c.style.transform = `rotateX(${rx}deg) rotateY(${ry}deg)`; };
+  const turn = () => { const c = panel.querySelector('.bb-card-inner'); if (c) c.style.transform = `rotateX(${rx}deg) rotateY(${ry}deg)`; };
 
   function show(id) {
     if (id === shown) return;
@@ -14,12 +14,12 @@
     const c = getCardDef(id);
     panel.className = `card-preview cls-${c.cls}`;
     panel.innerHTML = `<h2 class="rar-${c.rarity}">${c.name}</h2>
-      <div class="card3d-stage"><div class="card3d">
-        <div class="face front"><img src="${c.sprite}" alt=""><div class="face-stats">${statIcon('cost', c.cost)}${statIcon('atk', c.attack)}${statIcon('hp', c.health)}</div></div>
-        <div class="face back">${patternGrid(c.mp, 'move')}${patternGrid(c.ap, 'atk')}</div>
-        <b class="edge l"></b><b class="edge r"></b><b class="edge t"></b><b class="edge u"></b>
-      </div></div>
+      <div class="card3d-stage"></div>
       <small>DRAG TO TURN</small>${c.description ? `<p>${c.description}</p>` : ''}`;
+    // the very same card you see in a match, just bigger
+    const card = createCardElement(c);
+    card.querySelector('.bb-card-hover-name').remove();
+    panel.querySelector('.card3d-stage').appendChild(card);
     turn();
     const stage = panel.querySelector('.card3d-stage');
     stage.onpointerdown = e => stage.setPointerCapture(e.pointerId);

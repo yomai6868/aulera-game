@@ -785,19 +785,12 @@ button:not(:disabled):hover { scale: 1.08; }
 .card-preview { position: absolute; left: 16px; top: 50%; translate: 0 -50%; width: 248px; display: flex; flex-direction: column; align-items: center; gap: 10px; text-align: center; }
 .card-preview h2 { margin: 0; text-shadow: 2px 2px 0 #000; }
 .card-preview p { background: #1f172e; border: 4px solid #000; padding: 8px; margin: 0; color: #fde047; font-size: 0.85rem; }
-.card3d-stage { perspective: 800px; cursor: grab; touch-action: none; padding: 10px; }
-.card3d { position: relative; width: 200px; height: 270px; transform-style: preserve-3d; }
-.card3d .face { position: absolute; inset: 0; background: var(--cls); border: 8px solid #000; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; backface-visibility: hidden; }
-.card3d .front { transform: translateZ(7px); }
-.card3d .back { transform: rotateY(180deg) translateZ(7px); }
-.face img { width: 150px; height: 150px; object-fit: contain; image-rendering: pixelated; pointer-events: none; }
-.face-stats { display: flex; gap: 14px; }
-.face-stats .num-icon { width: 46px; height: 46px; font-size: 1.3rem; }
-.edge { position: absolute; background: #111; }
-.edge.l, .edge.r { width: 14px; height: 100%; left: -7px; transform: rotateY(90deg); }
-.edge.r { left: auto; right: -7px; }
-.edge.t, .edge.u { height: 14px; width: 100%; top: -7px; transform: rotateX(90deg); }
-.edge.u { top: auto; bottom: -7px; }
+.card3d-stage { cursor: grab; touch-action: none; padding: 16px; }
+.card3d-stage .bb-card { pointer-events: none; zoom: 3.4; }
+.card3d-stage .bb-card-inner { transition: none; }
+.card-preview h2 { font-size: 2.6rem; }
+.card-preview small { font-size: 0.85rem; }
+.card-preview p { font-size: 1.15rem; line-height: 1.5; padding: 12px; }
 @media (max-width: 1000px) { .has-preview { padding-left: 12px !important; } .card-preview { display: none; } }
 
 /* ==================== PATTERN DIAGRAMS & INFO ==================== */
@@ -812,3 +805,17 @@ button:not(:disabled):hover { scale: 1.08; }
 .info-patterns { display: flex; flex-wrap: wrap; gap: 12px; }
 .info-patterns figure { margin: 0; text-align: center; font-size: 0.75rem; }
 .info-corner { position: absolute; left: 16px; bottom: 16px; z-index: 5; }
+/* same proportions as a card in your hand, scaled up by zoom */
+.card3d-stage .bb-card { width: 74px; height: 74px; }
+.card3d-stage .bb-card-inner { border-width: 4px; }
+.card3d-stage .front-badge { font-size: 0.55rem; padding: 1px 2px; }
+.card3d-stage .front-badge img { width: 9px; height: 9px; }
+
+/* deck entry layout: big cost by the name, stats bottom left, square - and + bottom right */
+.entry-title { font-size: 1.15rem; gap: 8px; }
+.entry-title .num-icon { width: 36px; height: 36px; font-size: 1.2rem; margin-left: 4px; }
+.deck-catalog-top { gap: 18px; align-items: center; }
+.card-actions-row { display: flex; align-items: center; gap: 4px; margin-top: 10px; }
+.entry-stats { display: flex; gap: 6px; margin-right: auto; }
+.entry-stats .num-icon { width: 40px; height: 40px; font-size: 1.1rem; }
+.card-actions-row .card-mini-btn { flex: 0 0 46px; width: 46px; height: 46px; padding: 0; font-size: 2rem; line-height: 1; }
