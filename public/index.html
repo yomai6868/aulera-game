@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>BLOCKBOARD</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Silkscreen:wght@400;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <!-- TOP-TO-BOTTOM PIXEL DITHER TRANSITION OVERLAY -->
+  <canvas id="transition-canvas"></canvas>
+
+  <!-- ==================== MAIN MENU ==================== -->
+  <section id="main-screen" class="screen active bg-blue">
+    <div class="title-wrap">
+      <h1 class="game-title bouncing">BLOCKBOARD</h1>
+    </div>
+
+    <div class="menu-buttons">
+      <button id="btn-create-room" class="pixel-btn">
+        <span class="btn-text">CREATE ROOM</span>
+      </button>
+      <button id="btn-join-room" class="pixel-btn">
+        <span class="btn-text">JOIN ROOM</span>
+      </button>
+    </div>
+
+    <div class="bottom-right-controls">
+      <button id="btn-profile" class="icon-btn" title="Profile">
+        <img id="menu-profile-icon" alt="Skin" />
+      </button>
+      <button id="btn-sound" class="sound-btn">SOUND: ON</button>
+    </div>
+  </section>
+
+  <!-- ==================== JOIN ROOM ==================== -->
+  <section id="join-screen" class="screen bg-purple">
+    <div class="title-wrap">
+      <h1 class="game-title">INSERT ROOM CODE</h1>
+    </div>
+
+    <div class="join-panel">
+      <input
+        id="room-code-input"
+        class="code-input"
+        type="text"
+        maxlength="4"
+        autocomplete="off"
+        spellcheck="false"
+        placeholder="____"
+      />
+      <div id="join-error" class="join-error"></div>
+
+      <button id="btn-join-confirm" class="pixel-btn join-confirm-btn" disabled>
+        <span class="btn-text">JOIN</span>
+      </button>
+      <button id="btn-join-back" class="pixel-btn back-btn">
+        <span class="btn-text">BACK</span>
+      </button>
+    </div>
+  </section>
+
+  <!-- ==================== ROOM LOBBY ==================== -->
+  <section id="room-screen" class="screen bg-purple">
+    <header class="room-header">
+      <button id="btn-room-leave" class="small-pixel-btn leave-btn">LEAVE</button>
+      <div class="room-code-display">
+        <span class="label">ROOM</span>
+        <span id="room-code-text" class="code">----</span>
+      </div>
+      <div class="spacer"></div>
+    </header>
+
+    <div class="room-layout">
+      <!-- LEFT: Skin selector & self profile -->
+      <aside class="room-left panel-box">
+        <h2 class="panel-title">SKIN</h2>
+        <div class="skin-preview-box">
+          <img id="room-skin-preview" alt="Selected Skin" />
+          <div id="room-player-name" class="player-name-label">PLAYER</div>
+        </div>
+        <div class="skin-picker">
+          <button class="skin-btn" data-skin="cat">
+            <img data-skin-img="cat" alt="Cat" />
+            <span>CAT</span>
+          </button>
+          <button class="skin-btn" data-skin="dog">
+            <img data-skin-img="dog" alt="Dog" />
+            <span>DOG</span>
+          </button>
+        </div>
+      </aside>
+
+      <!-- RIGHT: Chat + Players list -->
+      <div class="room-right">
+        <div class="chat-box panel-box">
+          <div id="chat-messages" class="chat-messages"></div>
+
+          <div id="emoji-tray" class="popup-tray hidden"></div>
+          <div id="gif-tray" class="popup-tray hidden">
+            <input id="gif-search-input" type="text" placeholder="Search GIFs..." />
+            <div id="gif-results" class="gif-grid"></div>
+          </div>
+
+          <div class="chat-input-row">
+            <button id="btn-emoji" class="chat-tool-btn" title="Emojis">😊</button>
+            <button id="btn-gif" class="chat-tool-btn" title="GIFs">GIF</button>
+            <label class="chat-tool-btn" title="Upload Image">
+              IMG
+              <input id="chat-image-input" type="file" accept="image/*" hidden />
+            </label>
+            <input id="chat-input" type="text" maxlength="240" placeholder="TYPE MESSAGE..." />
+            <button id="btn-chat-send" class="small-pixel-btn send-btn">SEND</button>
+          </div>
+        </div>
+
+        <div class="players-box panel-box">
+          <h2 class="panel-title">PLAYERS (<span id="player-count">0</span>)</h2>
+          <div id="players-list" class="players-list"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== PROFILE MODAL ==================== -->
+  <div id="profile-modal" class="modal hidden">
+    <div class="modal-box panel-box">
+      <h2 class="panel-title">PROFILE</h2>
+      <label class="field-label" for="profile-name-input">NAME</label>
+      <input id="profile-name-input" class="text-field" type="text" maxlength="16" placeholder="PLAYER" />
+
+      <div class="field-label">SKIN</div>
+      <div class="skin-picker">
+        <button class="skin-btn modal-skin-btn" data-skin="cat">
+          <img data-skin-img="cat" alt="Cat" />
+          <span>CAT</span>
+        </button>
+        <button class="skin-btn modal-skin-btn" data-skin="dog">
+          <img data-skin-img="dog" alt="Dog" />
+          <span>DOG</span>
+        </button>
+      </div>
+
+      <div class="modal-actions">
+        <button id="btn-profile-save" class="small-pixel-btn send-btn">SAVE</button>
+        <button id="btn-profile-close" class="small-pixel-btn leave-btn">CLOSE</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== LEAVE ROOM MODAL ==================== -->
+  <div id="leave-modal" class="modal hidden">
+    <div class="modal-box panel-box">
+      <h2 class="panel-title">LEAVE ROOM?</h2>
+      <div class="modal-actions">
+        <button id="btn-leave-yes" class="small-pixel-btn leave-btn">YES</button>
+        <button id="btn-leave-no" class="small-pixel-btn send-btn">NO</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Socket.IO client automatically served by server.js -->
+  <script src="/socket.io/socket.io.js"></script>
+
+  <!-- Modular game scripts -->
+  <script src="js/audio.js"></script>
+  <script src="js/sprites.js"></script>
+  <script src="js/transition.js"></script>
+  <script src="js/network.js"></script>
+  <script src="js/main.js"></script>
+</body>
+</html>
