@@ -67,6 +67,9 @@ let selectedUnitUid = null;
 let lastTurnId = null;
 let selectedCardCursorGhost = null;
 let handCardDrag = null;
+let pendingBoardAction = false;
+let pendingPlacementPreview = null;
+let lastUnitInspectClick = { uid: null, at: 0 };
 
 function trackForScreen(screenId) {
   if (screenId === 'room-screen') return 'room';
@@ -156,13 +159,8 @@ function createCardElement(cardDef, { onClick, borderColor, hpOverride } = {}) {
     AudioEngine.playFlip();
     el.classList.toggle('flipped');
     if (onClick) onClick(el, e);
-    // Only placed board pieces have a unit ID; hand/deck cards stay interactive as before.
-    const unitId = el.dataset.uid;
-    const snapshot = window.gameState;
-    if (unitId && snapshot && Array.isArray(snapshot.units) && typeof window.openCardViewer === 'function') {
-      const unit = snapshot.units.find(entry => String(entry.uid) === String(unitId));
-      if (unit) window.openCardViewer(unit.cardId, unit);
-    }
+    // Board-unit inspection is handled by the board action controller (double-click),
+    // so a normal click remains available for selecting, moving, and attacking.
   });
   return el;
 }
@@ -294,6 +292,9 @@ function resetLocalRoomSession() {
   lastTurnId = null;
   selectedHandIndex = null;
   selectedUnitUid = null;
+  pendingBoardAction = false;
+  pendingPlacementPreview = null;
+  lastUnitInspectClick = { uid: null, at: 0 };
   if (window.Blockboard3D && typeof window.Blockboard3D.resetMatch === 'function') window.Blockboard3D.resetMatch(null);
   const boardEl = document.getElementById('game-board');
   if (boardEl) boardEl.innerHTML = '';
@@ -536,10 +537,10 @@ function pickBoardTileAtScreen(x, y) {
 
 function animateCardDropPreview(handIndex, x, y) {
   const point = getCardDropScreenPoint(x, y);
-  if (!point) return;
+  if (!point) return null;
   const hand = document.getElementById('game-hand');
   const source = hand && hand.children[handIndex];
-  if (!source) return;
+  if (!source) return null;
   const preview = source.cloneNode(true);
   preview.classList.remove('flipped', 'selected');
   preview.classList.add('card-drop-preview');
@@ -548,26 +549,157 @@ function animateCardDropPreview(handIndex, x, y) {
   preview.style.top = `${point.y}px`;
   document.body.appendChild(preview);
   requestAnimationFrame(() => requestAnimationFrame(() => {
-    preview.classList.add('card-drop-preview--fade');
+    if (preview.isConnected) preview.classList.add('card-drop-preview--fade');
   }));
-  setTimeout(() => preview.remove(), 340);
+  setTimeout(() => preview.remove(), 380);
+  return preview;
+}
+
+function showGameActionNotice(message) {
+  const viewport = document.querySelector('#game-screen .board-viewport') || document.getElementById('game-screen');
+  if (!viewport) return;
+  let notice = document.getElementById('game-action-notice');
+  if (!notice) {
+    notice = document.createElement('div');
+    notice.id = 'game-action-notice';
+    notice.style.cssText = [
+      'position:fixed', 'left:50%', 'bottom:118px', 'transform:translateX(-50%)',
+      'z-index:15000', 'max-width:min(90vw,520px)', 'padding:9px 14px',
+      'border:3px solid #090d12', 'background:#182330', 'color:#fff',
+      'font:14px/1.35 "VT323",monospace', 'box-shadow:0 4px 0 rgba(0,0,0,.55)',
+      'pointer-events:none', 'text-align:center'
+    ].join(';');
+    document.body.appendChild(notice);
+  }
+  notice.textContent = String(message || 'ACTION UNAVAILABLE');
+  notice.style.display = 'block';
+  clearTimeout(notice._hideTimer);
+  notice._hideTimer = setTimeout(() => { notice.style.display = 'none'; }, 2100);
 }
 
 function placeHandCardAt(handIndex, x, y) {
-  if (!gameState || !isMyTurn() || handIndex === null || handIndex === undefined) return;
+  if (!gameState || !isMyTurn() || handIndex === null || handIndex === undefined || pendingBoardAction) return;
+  if (!Number.isInteger(x) || !Number.isInteger(y)) return;
   const key = `${x},${y}`;
   if (!gameState.layout.tiles.includes(key)) return;
   if (gameState.units.some(unit => unit.x === x && unit.y === y)) return;
-  animateCardDropPreview(handIndex, x, y);
+
+  const cardId = myHand[handIndex];
+  if (!cardId) {
+    showGameActionNotice('THAT CARD IS NO LONGER IN YOUR HAND');
+    selectedHandIndex = null;
+    hideSelectedCardCursor();
+    renderGameBoard();
+    renderGameHand();
+    return;
+  }
+  const def = getCardDef(cardId);
+  const me = gameState.players.find(player => player.id === Network.getId());
+  if (me && Number(me.emeralds || 0) < Number(def.cost || 0)) {
+    showGameActionNotice(`NOT ENOUGH EMERALDS — ${def.cost} REQUIRED`);
+    return;
+  }
+
+  pendingBoardAction = true;
+  pendingPlacementPreview = animateCardDropPreview(handIndex, x, y);
   Network.placeCard(handIndex, x, y, (res) => {
+    pendingBoardAction = false;
     if (res && res.ok) {
       selectedHandIndex = null;
+      selectedUnitUid = null;
       hideSelectedCardCursor();
+      pendingPlacementPreview = null;
       renderGameHand();
+      renderGameBoard();
+    } else {
+      if (pendingPlacementPreview) pendingPlacementPreview.remove();
+      pendingPlacementPreview = null;
+      showGameActionNotice((res && res.error) || 'COULD NOT PLACE THAT CARD');
       renderGameBoard();
     }
   });
 }
+
+function submitSelectedUnitAction(x, y) {
+  if (!gameState || !selectedUnitUid || pendingBoardAction) return;
+  const selected = gameState.units.find(unit => String(unit.uid) === String(selectedUnitUid));
+  if (!selected || selected.actedThisTurn) {
+    selectedUnitUid = null;
+    renderGameBoard();
+    return;
+  }
+  pendingBoardAction = true;
+  const uid = selectedUnitUid;
+  Network.moveOrAttack(uid, x, y, (res) => {
+    pendingBoardAction = false;
+    if (res && res.ok) {
+      selectedUnitUid = null;
+      renderGameBoard();
+    } else {
+      showGameActionNotice((res && res.error) || 'MOVE OR ATTACK FAILED');
+      renderGameBoard();
+    }
+  });
+}
+
+function shouldOpenUnitInspector(unit) {
+  const now = Date.now();
+  const sameUnit = lastUnitInspectClick.uid === String(unit.uid);
+  const isDoubleClick = sameUnit && now - lastUnitInspectClick.at <= 360;
+  lastUnitInspectClick = isDoubleClick ? { uid: null, at: 0 } : { uid: String(unit.uid), at: now };
+  return isDoubleClick;
+}
+
+function handleGameBoardTileClick(x, y) {
+  if (!gameState || !isMyTurn() || pendingBoardAction) return;
+  if (!Number.isInteger(Number(x)) || !Number.isInteger(Number(y))) return;
+  x = Number(x);
+  y = Number(y);
+  const key = `${x},${y}`;
+  if (!gameState.layout.tiles.includes(key)) return;
+
+  const target = gameState.units.find(unit => unit.x === x && unit.y === y) || null;
+  if (target) {
+    // Buying an item consumes the click before normal unit selection/combat.
+    if (typeof giveItem === 'function' && giveItem(target)) return;
+
+    if (target.ownerId === Network.getId()) {
+      if (shouldOpenUnitInspector(target) && typeof window.openCardViewer === 'function') {
+        window.openCardViewer(target.cardId, target);
+        return;
+      }
+      selectedHandIndex = null;
+      hideSelectedCardCursor();
+      selectedUnitUid = selectedUnitUid === target.uid ? null : target.uid;
+      renderGameBoard();
+      renderGameHand();
+      return;
+    }
+
+    if (selectedUnitUid) {
+      // Clicking an enemy while one of your units is selected attempts an attack.
+      lastUnitInspectClick = { uid: null, at: 0 };
+      submitSelectedUnitAction(x, y);
+      return;
+    }
+
+    if (shouldOpenUnitInspector(target) && typeof window.openCardViewer === 'function') {
+      window.openCardViewer(target.cardId, target);
+    } else {
+      showGameActionNotice('SELECT ONE OF YOUR MOBS FIRST');
+    }
+    return;
+  }
+
+  // Placement mode takes priority over movement mode and always has its own highlights.
+  if (selectedHandIndex !== null) {
+    placeHandCardAt(selectedHandIndex, x, y);
+    return;
+  }
+  if (selectedUnitUid) submitSelectedUnitAction(x, y);
+}
+
+window.handleGameBoardTileClick = handleGameBoardTileClick;
 
 function onHandCardPointerMove(event) {
   if (handCardDrag) {
@@ -674,7 +806,9 @@ function renderGameBoard() {
       tile.className = 'board-tile ' + (((x + y) % 2 === 0) ? 'light' : 'dark');
       const u = unitMap.get(key);
 
-      if (myTurn && selUnit) {
+      if (myTurn && selectedHandIndex !== null && !u) {
+        tile.classList.add('place-highlight');
+      } else if (myTurn && selUnit) {
         const def = getCardDef(selUnit.cardId);
         const taken = (a, b) => unitMap.has(`${a},${b}`);
         const inMove = Cards.reach(def.mp, selUnit.x, selUnit.y, x, y, taken);
@@ -683,8 +817,6 @@ function renderGameBoard() {
           if (!u && inMove) tile.classList.add('move-highlight');
           if (u && u.ownerId !== Network.getId() && inAtk) tile.classList.add('attack-highlight');
         }
-      } else if (myTurn && selectedHandIndex !== null && !u) {
-        tile.classList.add('place-highlight');
       }
 
       if (u) {
@@ -692,20 +824,7 @@ function renderGameBoard() {
         const cardEl = createCardElement({ ...def, health: u.maxHp, attack: u.attack }, {
           borderColor: u.color,
           hpOverride: u.cardId === 'creaking' && gameState.units.some(h => h.uid === u.heart) ? '∞' : u.hp,
-          onClick: () => {
-            if (!myTurn || giveItem(u)) return;
-            if (u.ownerId === Network.getId()) {
-              selectedHandIndex = null;
-              hideSelectedCardCursor();
-              selectedUnitUid = (selectedUnitUid === u.uid) ? null : u.uid;
-              renderGameBoard();
-              renderGameHand();
-            } else if (selectedUnitUid) {
-              Network.moveOrAttack(selectedUnitUid, x, y, (res) => {
-                if (res && res.ok) selectedUnitUid = null;
-              });
-            }
-          }
+          onClick: () => handleGameBoardTileClick(x, y)
         });
         if (selectedUnitUid === u.uid) cardEl.classList.add('selected');
         cardEl.dataset.uid = u.uid;
@@ -722,16 +841,7 @@ function renderGameBoard() {
         tile.appendChild(cardEl);
       }
 
-      tile.addEventListener('click', () => {
-        if (!myTurn) return;
-        if (selectedHandIndex !== null && !u) {
-          placeHandCardAt(selectedHandIndex, x, y);
-        } else if (selectedUnitUid && !u) {
-          Network.moveOrAttack(selectedUnitUid, x, y, (res) => {
-            if (res && res.ok) selectedUnitUid = null;
-          });
-        }
-      });
+      tile.addEventListener('click', () => handleGameBoardTileClick(x, y));
 
       board.appendChild(tile);
     }
@@ -1034,6 +1144,9 @@ Network.onMatchStarted((snap) => {
   myHand = [];
   selectedHandIndex = null;
   selectedUnitUid = null;
+  pendingBoardAction = false;
+  pendingPlacementPreview = null;
+  lastUnitInspectClick = { uid: null, at: 0 };
   hideSelectedCardCursor();
   renderGameBoard();
   AudioEngine.setMusicTrack('game');
@@ -1051,6 +1164,10 @@ Network.onGameUpdated((snap) => {
   gameState = snap;
   window.gameState = snap;
   lastTurnId = snap.currentTurnId;
+  if (selectedUnitUid) {
+    const selectedUnit = snap.units.find(unit => String(unit.uid) === String(selectedUnitUid));
+    if (!selectedUnit || selectedUnit.actedThisTurn) selectedUnitUid = null;
+  }
   if (snap.currentTurnId === Network.getId() && prevTurnId !== Network.getId()) announceTurn();
   if (!isMyTurn()) {
     hideTurnBanner();

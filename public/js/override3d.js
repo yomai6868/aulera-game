@@ -531,16 +531,21 @@
   }
 
   function handleBoardTileClick(gx, gz) {
+    // Use the same authoritative action dispatcher as the classic board. Do not
+    // synthesize clicks on hidden DOM elements: those can lose selection state
+    // and used to open the card inspector during ordinary combat clicks.
+    if (typeof global.handleGameBoardTileClick === 'function') {
+      global.handleGameBoardTileClick(Number(gx), Number(gz));
+      return;
+    }
+
+    // Compatibility fallback while the main game script is still initializing.
     var tileEl = state.tileCoords[gx + ',' + gz];
     if (!tileEl) {
       var boardEl = document.getElementById('game-board');
       if (boardEl) tileEl = boardEl.querySelector('.board-tile[data-key="' + gx + ',' + gz + '"]');
     }
-    if (!tileEl) return;
-    // The DOM card click keeps normal selection/attack behavior and opens its card inspector.
-    var cardEl = tileEl.querySelector('[data-uid]');
-    if (cardEl && typeof cardEl.click === 'function') cardEl.click();
-    else if (typeof tileEl.click === 'function') tileEl.click();
+    if (tileEl && typeof tileEl.click === 'function') tileEl.click();
   }
 
   // --------------------------------------------------------------------------
