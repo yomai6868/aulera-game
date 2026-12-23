@@ -741,3 +741,10 @@ html, body {
 .soul-drop { background: center / 45% no-repeat; animation: soul-drop 1.2s ease-out forwards; }
 @keyframes soul-drop { 100% { transform: translateY(-90px); opacity: 0; } }
 @media (max-width: 800px) { .side-panel { width: 130px; } }
+
+/* the board stays centred: space for the soul shop is always reserved, and the shop floats in it */
+.game-middle .board-viewport { margin-right: 250px; }
+#soul-shop { position: absolute; top: 0; bottom: 0; right: 10px; }
+#soul-items { min-height: 0; flex: 1; }
+.soul-item { flex-shrink: 0; }
+@media (max-width: 800px) { .game-middle .board-viewport { margin-right: 140px; } }

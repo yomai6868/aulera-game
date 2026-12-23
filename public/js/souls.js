@@ -34,6 +34,16 @@ function renderSoulShop() {
     };
     list.appendChild(btn);
   });
+  CARD_CATALOG.filter(c => c.souls).forEach(card => {
+    const btn = document.createElement('button');
+    btn.className = 'soul-item';
+    btn.disabled = !myTurn || souls < card.souls;
+    btn.title = card.description;
+    btn.innerHTML = `<img src="${card.sprite}"><strong>${card.name}</strong><small>${card.health} HP, ${card.attack} ATK card</small>
+      <span><img src="${ICONS.soul}">${card.souls}</span>`;
+    btn.onclick = () => Network.send('buy-card', card.id, res => res.ok && AudioEngine.playChime());
+    list.appendChild(btn);
+  });
   document.getElementById('soul-hint').textContent = buyingItem ? 'CLICK ONE OF YOUR CARDS'
     : !myTurn ? 'WAIT FOR YOUR TURN' : !freeCard ? 'PUT DOWN A CARD WITHOUT AN ITEM' : souls < 1 ? 'TAKE DOWN CARDS TO GET SOULS' : 'ONE ITEM PER CARD';
 }

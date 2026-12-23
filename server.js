@@ -29,44 +29,107 @@ function sendRoomInfo(code) {
 const CODE_CHARS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
 const PLAYER_COLORS = ['#3b82f6', '#ef4444', '#22c55e', '#eab308'];
 
-const CARD_DEFS = {
-  pig: {
-    id: 'pig',
-    name: 'PIG',
-    cost: 1,
-    attack: 1,
-    health: 1,
-    moveRange: 1,
-    attackRange: 1
-  },
-  cow: {
-    id: 'cow',
-    name: 'COW',
-    cost: 1,
-    attack: 2,
-    health: 2,
-    moveRange: 1,
-    attackRange: 1,
-    missChance: 0.5
-  }
-};
+const { CARDS: CARD_DEFS, reach } = require('./public/js/cards');
+// souls a fallen card carries, by its class
+const BEARS = { neutral: 1, monster: 0, netherborn: 2, magic: 1, illwilled: 1, ender: 0, sifter: 0 };
+const HAND_MAX = 10;
+const pick = (list) => list[Math.floor(Math.random() * list.length)];
 
-// Returns true if the target died. Emits the effect before the board update.
-function resolveAttack(code, g, attacker, target) {
-  const missed = Math.random() < (CARD_DEFS[attacker.cardId].missChance || 0);
-  const dead = !missed && target.hp - attacker.attack <= 0;
-  const fx = rooms.get(code).players.get(attacker.ownerId)?.skin;
-  io.to(code).emit('combat', { type: missed ? 'miss' : dead ? 'death' : 'hit', uid: target.uid, x: target.x, y: target.y, fx });
-  if (dead) {
-    g.units.delete(target.uid);
-    attacker.x = target.x;
-    attacker.y = target.y;
-    g.souls[attacker.ownerId] = (g.souls[attacker.ownerId] || 0) + 1;
-    if (g.souls[attacker.ownerId] >= g.quota) endMatch(code, attacker.ownerId);
-  } else if (!missed) {
-    target.hp -= attacker.attack;
+const canReach = (g, pattern, u, x, y) => reach(pattern, u.x, u.y, x, y, (a, b) => getUnitAt(g, a, b));
+
+function makeUnit(g, ownerId, entry, x, y) {
+  const [cardId, heart] = entry.split(':');
+  const def = CARD_DEFS[cardId];
+  const uid = `u_${g.nextUid++}`;
+  const color = PLAYER_COLORS[Math.max(0, g.turnOrder.indexOf(ownerId)) % 4];
+  g.units.set(uid, { uid, cardId, heart, ownerId, color, x, y, hp: def.health, maxHp: def.health, attack: def.attack, actedThisTurn: false });
+}
+
+// put cards in a hand out of nothing
+function conjure(g, ownerId, entry, count = 1) {
+  const hand = g.hands[ownerId];
+  for (let i = 0; hand && i < count && hand.length < HAND_MAX; i++) hand.push(entry);
+}
+
+function effect(code, type, unit, by) {
+  const fx = by && rooms.get(code).players.get(by.ownerId)?.skin;
+  io.to(code).emit('combat', { type, uid: unit.uid, x: unit.x, y: unit.y, fx });
+}
+
+// damage from a card (attack or explosion). Returns true if the victim died.
+function hurt(code, g, victim, amount, by) {
+  if (!g.units.has(victim.uid)) return false;
+  if (victim.cardId === 'creaking' && g.units.has(victim.heart)) amount = 0;
+  if (amount && victim.cardId === 'zpiglin') {
+    g.units.forEach((u) => { if (u.cardId === 'zpiglin' && u !== victim) u.attack = CARD_DEFS.zpiglin.attack + 1; });
   }
+  victim.hp -= amount;
+  const dead = victim.hp <= 0;
+  effect(code, dead ? 'death' : 'hit', victim, by);
+  if (dead) die(code, g, victim, by);
   return dead;
+}
+
+function die(code, g, victim, by) {
+  g.units.delete(victim.uid);
+  const owner = victim.ownerId;
+  if (by && by.ownerId !== owner) {
+    const cls = CARD_DEFS[by.cardId].cls;
+    const gain = cls === 'illwilled' ? 0 : BEARS[CARD_DEFS[victim.cardId].cls] + (cls === 'magic' ? 1 : 0);
+    g.souls[by.ownerId] = (g.souls[by.ownerId] || 0) + gain;
+    if (g.souls[by.ownerId] >= g.quota) endMatch(code, by.ownerId);
+  }
+  const id = victim.cardId;
+  if (id === 'vampire') conjure(g, owner, pick(g.decks[owner]));
+  if (id === 'camel_husk') conjure(g, owner, 'camel');
+  if (id === 'zombie_nautilus') conjure(g, owner, 'nautilus');
+  if (id === 'large_slime') conjure(g, owner, 'small_slime', 4);
+  if (id === 'tropical_slime') conjure(g, owner, 'salmon');
+  if (id === 'creaking_heart') g.units.forEach((u) => { if (u.heart === victim.uid) u.hp = 1; });
+  if (id === 'creeper') {
+    Array.from(g.units.values())
+      .filter(u => Math.max(Math.abs(u.x - victim.x), Math.abs(u.y - victim.y)) === 1)
+      .forEach(u => hurt(code, g, u, 1, victim));
+  }
+}
+
+function resolveAttack(code, g, attacker, target) {
+  const def = CARD_DEFS[attacker.cardId];
+  const foe = CARD_DEFS[target.cardId];
+  if (Math.random() < def.missChance || Math.random() < foe.dodge) {
+    effect(code, 'miss', target);
+  } else {
+    const pierce = def.id === 'witch' && target.item === 'amethyst_amulet' ? 1 : 0;
+    const spot = { x: target.x, y: target.y };
+    const dead = hurt(code, g, target, attacker.attack + pierce, attacker);
+    if (def.id === 'evoker') conjure(g, attacker.ownerId, 'vex', 2);
+    if (!dead && def.id === 'goat' && Math.random() < 0.25) {
+      g.units.delete(target.uid);
+      g.decks[target.ownerId].push(target.cardId);
+    }
+    // step into the emptied tile only if the card could have walked there
+    if (dead && g.units.has(attacker.uid) && !getUnitAt(g, spot.x, spot.y) && canReach(g, def.mp, attacker, spot.x, spot.y)) {
+      Object.assign(attacker, spot);
+    }
+  }
+  if (def.id === 'chicken' && g.units.has(attacker.uid)) {
+    const hops = [[1, 0], [-1, 0], [0, 1], [0, -1]].map(([a, b]) => ({ x: attacker.x + a, y: attacker.y + b }))
+      .filter(t => g.tileSet.has(`${t.x},${t.y}`) && !getUnitAt(g, t.x, t.y));
+    if (hops.length) Object.assign(attacker, pick(hops));
+  }
+  sendPrivateHands(rooms.get(code));
+}
+
+// decks: owned cards only, rarity limits, 32 at most
+function cleanDeck(socket, deck) {
+  const count = {};
+  const clean = (Array.isArray(deck) ? deck : []).filter((id) => {
+    const def = Object.hasOwn(CARD_DEFS, id) && CARD_DEFS[id];
+    if (!def || !def.deckable || !shop.ownsCard(socket.data.token, id)) return false;
+    count[id] = (count[id] || 0) + 1;
+    return count[id] <= def.maxCopies;
+  }).slice(0, 32);
+  return clean.length ? clean : Array(32).fill('pig');
 }
 
 function generateRoomCode() {
@@ -212,12 +275,19 @@ function finishTurn(code, actorId) {
   const currentId = g.turnOrder[g.turnIndex];
   if (g.over || (actorId && currentId !== actorId)) return;
 
-  // Draw 1 card if deck/hand allows
-  const p = room.players.get(currentId);
-  const deck = (p && Array.isArray(p.deck) && p.deck.length > 0) ? p.deck : ['pig'];
+  // healers act at the end of their owner's turn
+  g.units.forEach((h) => {
+    if (h.ownerId !== currentId || (h.cardId !== 'allay' && h.cardId !== 'singer')) return;
+    g.units.forEach((u) => {
+      const near = reach(h.cardId === 'allay' ? 'cross' : 'square', h.x, h.y, u.x, u.y);
+      if (near && u.ownerId === currentId) u.hp = Math.min(u.maxHp, u.hp + 1);
+    });
+  });
+
+  const deck = g.decks[currentId];
   if ((g.hands[currentId] || []).length < 8) {
     const drawId = deck[g.turnNumber % deck.length] || 'pig';
-    g.hands[currentId].push(CARD_DEFS[drawId] ? drawId : 'pig');
+    g.hands[currentId].push(drawId);
   }
 
   // Advance turn & reset per-turn unit flags
@@ -229,6 +299,7 @@ function finishTurn(code, actorId) {
   g.emeralds[g.turnOrder[g.turnIndex]] = Math.min(10, round);
   g.units.forEach((u) => {
     u.actedThisTurn = false;
+    if (u.cardId === 'creaking_heart' && u.ownerId === g.turnOrder[g.turnIndex]) conjure(g, u.ownerId, `creaking:${u.uid}`);
   });
 
   io.to(code).emit('game-updated', getGameSnapshot(room));
@@ -250,7 +321,7 @@ function runBotStep(code, botId) {
   for (const u of botUnits) {
     if (u.actedThisTurn) continue;
     const def = CARD_DEFS[u.cardId];
-    const targets = enemies.filter(e => isOrthogonalStep(u.x, u.y, e.x, e.y, def.attackRange));
+    const targets = enemies.filter(e => u.attack && canReach(g, def.ap, u, e.x, e.y));
     if (targets.length > 0) {
       targets.sort((a, b) => (a.hp <= u.attack ? -1 : 1) - (b.hp <= u.attack ? -1 : 1));
       const target = targets[0];
@@ -266,21 +337,14 @@ function runBotStep(code, botId) {
   for (const u of botUnits) {
     if (u.actedThisTurn) continue;
     const def = CARD_DEFS[u.cardId];
-    const dirs = [
-      [1, 0], [-1, 0], [0, 1], [0, -1]
-    ];
     let bestTile = null;
     let bestDist = Infinity;
-
-    for (const [dx, dy] of dirs) {
-      const nx = u.x + dx;
-      const ny = u.y + dy;
-      if (!g.tileSet.has(`${nx},${ny}`) || getUnitAt(g, nx, ny)) continue;
-      const minEnemyDist = enemies.length > 0
-        ? Math.min(...enemies.map(e => Math.abs(e.x - nx) + Math.abs(e.y - ny)))
-        : 0;
-      if (minEnemyDist < bestDist) {
-        bestDist = minEnemyDist;
+    for (const key of g.tileSet) {
+      const [nx, ny] = key.split(',').map(Number);
+      if (getUnitAt(g, nx, ny) || !canReach(g, def.mp, u, nx, ny)) continue;
+      const d = enemies.length ? Math.min(...enemies.map(e => Math.abs(e.x - nx) + Math.abs(e.y - ny))) : 0;
+      if (d < bestDist) {
+        bestDist = d;
         bestTile = { x: nx, y: ny };
       }
     }
@@ -298,7 +362,8 @@ function runBotStep(code, botId) {
   // 3. Place cards if emeralds allow, preferring tiles adjacent to enemies or center
   const hand = g.hands[botId] || [];
   for (let i = 0; i < hand.length; i++) {
-    const def = CARD_DEFS[hand[i]];
+    const entry = hand[i];
+    const def = CARD_DEFS[entry.split(':')[0]];
     if (!def || (g.emeralds[botId] || 0) < def.cost) continue;
 
     let bestSpot = null;
@@ -318,20 +383,7 @@ function runBotStep(code, botId) {
     if (bestSpot) {
       g.emeralds[botId] -= def.cost;
       hand.splice(i, 1);
-      const colorIdx = g.turnOrder.indexOf(botId);
-      const uid = `u_${g.nextUid++}`;
-      g.units.set(uid, {
-        uid,
-        cardId: def.id,
-        ownerId: botId,
-        color: PLAYER_COLORS[colorIdx >= 0 ? colorIdx % 4 : 0],
-        x: bestSpot.x,
-        y: bestSpot.y,
-        hp: def.health,
-        maxHp: def.health,
-        attack: def.attack,
-        actedThisTurn: false
-      });
+      makeUnit(g, botId, entry, bestSpot.x, bestSpot.y);
       io.to(code).emit('game-updated', getGameSnapshot(room));
       setTimeout(() => runBotStep(code, botId), 450);
       return;
@@ -365,13 +417,14 @@ function startMatch(code) {
     emeralds[id] = 1;
     const p = room.players.get(id);
     const deck = (p && Array.isArray(p.deck) && p.deck.length > 0) ? p.deck : Array(8).fill('pig');
-    hands[id] = deck.slice(0, 5).map((cardId) => CARD_DEFS[cardId] ? cardId : 'pig');
+    hands[id] = deck.slice(0, 5);
   });
 
   const ranked = turnOrder.every(id => !room.players.get(id).isBot);
   room.game = {
     stake: ranked ? room.stake : 0,
     souls: {},
+    decks: Object.fromEntries(turnOrder.map(id => [id, [...(room.players.get(id).deck || ['pig'])]])),
     quota: room.quota,
     layout,
     tileSet: new Set(layout.tiles),
@@ -455,7 +508,7 @@ io.on('connection', (socket) => {
       skin: shop.ownsSkin(socket.data.token, skin) ? skin : 'cat',
       isBot: false,
       ready: false,
-      deck: Array.isArray(deck) ? deck.slice(0, 40) : ['pig']
+      deck: cleanDeck(socket, deck)
     };
 
     rooms.set(code, {
@@ -492,7 +545,7 @@ io.on('connection', (socket) => {
       skin: shop.ownsSkin(socket.data.token, skin) ? skin : 'cat',
       isBot: false,
       ready: false,
-      deck: Array.isArray(deck) ? deck.slice(0, 40) : ['pig']
+      deck: cleanDeck(socket, deck)
     };
 
     room.players.set(socket.id, player);
@@ -539,6 +592,19 @@ io.on('connection', (socket) => {
     unit.hp += def.hp;
     unit.maxHp += def.hp;
     io.to(code).emit('game-updated', getGameSnapshot(room));
+    cb({ ok: true });
+  });
+
+  socket.on('buy-card', (id, cb = () => {}) => {
+    const room = rooms.get(socket.data.roomCode);
+    const g = room && room.game;
+    const def = Object.hasOwn(CARD_DEFS, id) && CARD_DEFS[id];
+    if (!g || g.over || !def || !def.souls || g.turnOrder[g.turnIndex] !== socket.id
+      || (g.souls[socket.id] || 0) < def.souls || g.hands[socket.id].length >= HAND_MAX) return cb({ ok: false });
+    g.souls[socket.id] -= def.souls;
+    g.hands[socket.id].push(id);
+    socket.emit('your-hand', g.hands[socket.id]);
+    io.to(socket.data.roomCode).emit('game-updated', getGameSnapshot(room));
     cb({ ok: true });
   });
 
@@ -591,7 +657,7 @@ io.on('connection', (socket) => {
       if (clean) player.name = clean;
     }
     if (shop.ownsSkin(socket.data.token, skin)) player.skin = skin;
-    if (Array.isArray(deck)) player.deck = deck.slice(0, 40);
+    if (Array.isArray(deck)) player.deck = cleanDeck(socket, deck);
 
     io.to(code).emit('players-updated', getPlayers(code));
   });
@@ -647,7 +713,7 @@ io.on('connection', (socket) => {
       return;
     }
     const cardId = hand[handIndex];
-    const def = CARD_DEFS[cardId];
+    const def = CARD_DEFS[cardId.split(':')[0]];
     if (!def) return;
 
     if (!g.tileSet.has(`${x},${y}`) || getUnitAt(g, x, y)) {
@@ -661,20 +727,7 @@ io.on('connection', (socket) => {
 
     g.emeralds[socket.id] -= def.cost;
     hand.splice(handIndex, 1);
-    const colorIdx = g.turnOrder.indexOf(socket.id);
-    const uid = `u_${g.nextUid++}`;
-    g.units.set(uid, {
-      uid,
-      cardId,
-      ownerId: socket.id,
-      color: PLAYER_COLORS[colorIdx >= 0 ? colorIdx % 4 : 0],
-      x,
-      y,
-      hp: def.health,
-      maxHp: def.health,
-      attack: def.attack,
-      actedThisTurn: false
-    });
+    makeUnit(g, socket.id, cardId, x, y);
 
     io.to(code).emit('game-updated', getGameSnapshot(room));
     socket.emit('your-hand', hand);
@@ -715,14 +768,14 @@ io.on('connection', (socket) => {
         if (cb) cb({ ok: false, error: 'Cannot attack own card' });
         return;
       }
-      if (!isOrthogonalStep(unit.x, unit.y, tx, ty, def.attackRange)) {
+      if (!unit.attack || !canReach(g, def.ap, unit, tx, ty)) {
         if (cb) cb({ ok: false, error: 'Out of attack range' });
         return;
       }
       resolveAttack(code, g, unit, target);
       unit.actedThisTurn = true;
     } else {
-      if (!isOrthogonalStep(unit.x, unit.y, tx, ty, def.moveRange)) {
+      if (!canReach(g, def.mp, unit, tx, ty)) {
         if (cb) cb({ ok: false, error: 'Out of movement range' });
         return;
       }

@@ -5,7 +5,7 @@ const SKIN_SHOP = [['cat'], ['dog'], ['chicken'], ['cow'], ['llama'], ['horse'],
 const VAULT_SHOP = [['trial', 'TRIAL VAULT', 2, 'Common to rare'], ['ominous', 'OMINOUS VAULT', 5, 'Rare to epic'], ['sinister', 'SINISTER VAULT', 20, 'Epic to legendary']];
 // cards that exist, by rarity, that you don't own yet decide whether a vault can open
 const VAULT_RARITIES = { trial: ['COMMON', 'RARE'], ominous: ['RARE', 'EPIC'], sinister: ['EPIC', 'LEGENDARY'] };
-let account = { keys: 5, skins: [], cards: ['pig', 'cow'] };
+let account = { keys: '…', skins: [], cards: ['pig', 'cow'] };
 const skinName = id => id.replace('_', ' ').toUpperCase();
 const hasSkin = ([id, price]) => !price || account.skins.includes(id);
 const make = (tag, cls, text) => Object.assign(document.createElement(tag), { className: cls, textContent: text || '' });
@@ -42,7 +42,7 @@ function renderShop() {
   });
   VAULT_SHOP.forEach(([id, , cost]) => {
     const btn = vaults.querySelector(`[data-vault="${id}"] button`);
-    const anything = CARD_CATALOG.some(c => VAULT_RARITIES[id].includes(c.rarity) && !account.cards.includes(c.id));
+    const anything = CARD_CATALOG.some(c => VAULT_RARITIES[id].includes(c.rarity) && c.deckable && !ownsCard(c));
     btn.disabled = !anything || account.keys < cost;
     btn.textContent = anything ? `OPEN: ${cost} KEYS` : `LOCKED: NO NEW CARDS (${cost} KEYS)`;
   });
@@ -115,6 +115,7 @@ Network.on('account', a => {
   if (!hasSkin(SKIN_SHOP.find(s => s[0] === profile.skin))) saveProfile(profile.name, 'cat');
   renderSkinPickers();
   renderShop();
+  renderDeck();
 });
 
 Network.on('match-over', ({ winnerId, winnerName, stake }) => {

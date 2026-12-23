@@ -2,7 +2,10 @@
 // BLOCKBOARD UI, STACKED DECK BUILDER, TURN-BASED BOARD & BOTS
 // =========================================================================
 const EMOJIS = ['😀','😂','😍','😎','🤔','😭','🔥','✨','👍','🎮','🐱','🐶','💜','⭐'];
-const DECK_LIMIT = 40;
+const DECK_LIMIT = 32;
+const ownsCard = c => c.cls === 'neutral' || (typeof account !== 'undefined' && account.cards.includes(c.id));
+const PATTERNS = { cross: 'Rhombus', cross2: 'Large rhombus', rook: 'Infinite rhombus', circle: 'Circular', square: 'Square',
+  square2: 'Large square', diag2: 'Large diagonal', bishop: 'Infinite diagonal', all: 'Anywhere', none: 'None' };
 
 const profile = {
   name: localStorage.getItem('bb_name') || 'PLAYER',
@@ -36,7 +39,7 @@ function saveDeck() {
 }
 
 function getCardDef(id) {
-  return CARD_CATALOG.find(c => c.id === id) || CARD_CATALOG[0];
+  return CARD_CATALOG.find(c => c.id === id.split(':')[0]) || CARD_CATALOG[0];
 }
 
 function countInDeck(id) {
@@ -123,7 +126,7 @@ function renderDeck() {
 
   const colGrid = document.getElementById('card-collection-grid');
   colGrid.innerHTML = '';
-  CARD_CATALOG.forEach(card => {
+  CARD_CATALOG.filter(c => c.deckable).forEach(card => {
     const owned = countInDeck(card.id);
     const box = document.createElement('div');
     box.className = 'deck-catalog-card';
@@ -132,10 +135,11 @@ function renderDeck() {
         <img src="${card.sprite}" alt="${card.name}" />
         <div class="deck-catalog-stats">
           <div><strong>${card.name}</strong> (${card.rarity})</div>
+          <div>Class: ${card.cls === 'illwilled' ? 'Ill-willed' : card.cls}</div>
           <div>Cost: ${card.cost} Emeralds</div>
           <div>Attack: ${card.attack} | Health: ${card.health}</div>
-          <div>Move: ${card.moveRange}x${card.moveRange} Crosshair</div>
-          <div>Attack: ${card.attackRange}x${card.attackRange} Crosshair</div>
+          <div>Move: ${PATTERNS[card.mp]}</div>
+          <div>Reach: ${PATTERNS[card.ap]}</div>
           ${card.description ? `<div class="card-desc">${card.description}</div>` : ''}
         </div>
       </div>
@@ -169,6 +173,10 @@ function renderDeck() {
       }
     });
 
+    if (!ownsCard(card)) {
+      addBtn.disabled = true;
+      addBtn.textContent = 'LOCKED';
+    }
     actions.append(remBtn, addBtn);
     box.appendChild(actions);
     colGrid.appendChild(box);
@@ -368,10 +376,9 @@ function renderGameBoard() {
 
       if (myTurn && selUnit) {
         const def = getCardDef(selUnit.cardId);
-        const dx = Math.abs(selUnit.x - x);
-        const dy = Math.abs(selUnit.y - y);
-        const inMove = (dx === 0 && dy > 0 && dy <= def.moveRange) || (dy === 0 && dx > 0 && dx <= def.moveRange);
-        const inAtk = (dx === 0 && dy > 0 && dy <= def.attackRange) || (dy === 0 && dx > 0 && dx <= def.attackRange);
+        const taken = (a, b) => unitMap.has(`${a},${b}`);
+        const inMove = Cards.reach(def.mp, selUnit.x, selUnit.y, x, y, taken);
+        const inAtk = selUnit.attack > 0 && Cards.reach(def.ap, selUnit.x, selUnit.y, x, y, taken);
         if (!selUnit.actedThisTurn) {
           if (!u && inMove) tile.classList.add('move-highlight');
           if (u && u.ownerId !== Network.getId() && inAtk) tile.classList.add('attack-highlight');
@@ -382,9 +389,9 @@ function renderGameBoard() {
 
       if (u) {
         const def = getCardDef(u.cardId);
-        const cardEl = createCardElement({ ...def, health: u.maxHp }, {
+        const cardEl = createCardElement({ ...def, health: u.maxHp, attack: u.attack }, {
           borderColor: u.color,
-          hpOverride: u.hp,
+          hpOverride: u.cardId === 'creaking' && gameState.units.some(h => h.uid === u.heart) ? '∞' : u.hp,
           onClick: () => {
             if (!myTurn || giveItem(u)) return;
             if (u.ownerId === Network.getId()) {

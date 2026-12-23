@@ -13,9 +13,12 @@ const VAULTS = {
   ominous: { cost: 5, rarities: ['RARE', 'EPIC'] },
   sinister: { cost: 20, rarities: ['EPIC', 'LEGENDARY'] }
 };
-// Add new cards here to make them droppable from vaults. Pig and cow are owned by everyone.
-const CARD_RARITY = { pig: 'COMMON', cow: 'COMMON' };
+// Neutral cards are owned by everyone, the rest drop from vaults.
+const { CARDS } = require('./public/js/cards');
+const isNeutral = (id) => CARDS[id].cls === 'neutral';
+const CARD_RARITY = Object.fromEntries(Object.values(CARDS).filter(c => c.deckable && !isNeutral(c.id)).map(c => [c.id, c.rarity]));
 const STARTER_CARDS = ['pig', 'cow'];
+const ownsCard = (token, id) => isNeutral(id) || account(token).cards.includes(id);
 
 function account(token) {
   if (!db[token]) { db[token] = { keys: 5, skins: [], cards: [...STARTER_CARDS] }; save(); }
@@ -52,4 +55,4 @@ function settle(io, id, won, stake) {
   save(); send(s);
 }
 
-module.exports = { attach, account, ownsSkin, settle };
+module.exports = { attach, account, ownsSkin, ownsCard, settle };
