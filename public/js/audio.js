@@ -132,6 +132,63 @@ const AudioEngine = (() => {
     }
   }
 
+  // filtered noise burst, used for swishes, thuds and the shaker
+  function noise(from, to, duration, peak, delay = 0) {
+    const c = ensureContext();
+    if (!c || !enabled) return;
+    const at = c.currentTime + delay;
+    const buffer = c.createBuffer(1, Math.ceil(c.sampleRate * duration), c.sampleRate);
+    buffer.getChannelData(0).forEach((_, i, d) => { d[i] = Math.random() * 2 - 1; });
+    const src = c.createBufferSource(), filter = c.createBiquadFilter(), gain = c.createGain();
+    src.buffer = buffer;
+    filter.type = 'bandpass';
+    filter.frequency.setValueAtTime(from, at);
+    filter.frequency.exponentialRampToValueAtTime(to, at + duration);
+    gain.gain.setValueAtTime(peak, at);
+    gain.gain.exponentialRampToValueAtTime(0.0001, at + duration);
+    src.connect(filter).connect(gain).connect(c.destination);
+    src.start(at);
+  }
+
+  function playFlip() { noise(900, 4000, 0.12, 0.25); playTone(700, 0.05, 'triangle', 0.04, 0.08); }
+  function playPlace() { noise(500, 120, 0.14, 0.5); playTone(130, 0.16, 'sine', 0.22); }
+  function playAttack() { noise(3000, 400, 0.16, 0.4); playTone(180, 0.1, 'square', 0.09, 0.1); }
+  function playMiss() { noise(600, 3500, 0.3, 0.25); }
+  function playKill() {
+    playAttack();
+    noise(2500, 200, 0.45, 0.4, 0.14);
+    [330, 247, 165, 98].forEach((f, i) => playTone(f, 0.14, 'sawtooth', 0.08, 0.16 + i * 0.08));
+  }
+
+  // Mall music: a soft bossa nova with electric piano chords, walking bass, melody and shaker
+  const MALL_CHORDS = [ // [bass root, bass fifth, chord notes]
+    [130.81, 196.00, [329.63, 392.00, 493.88]], // Cmaj7
+    [110.00, 164.81, [261.63, 329.63, 392.00]], // Am7
+    [146.83, 220.00, [261.63, 349.23, 440.00]], // Dm7
+    [98.00, 146.83, [246.94, 349.23, 440.00]],  // G9
+    [164.81, 246.94, [293.66, 392.00, 493.88]], // Em7
+    [110.00, 164.81, [277.18, 329.63, 392.00]], // A7
+    [146.83, 220.00, [261.63, 349.23, 440.00]], // Dm7
+    [98.00, 146.83, [246.94, 329.63, 349.23]]   // G13
+  ];
+  // one bar per line, eight eighth notes each (0 = rest)
+  const MALL_MELODY = [
+    659,0,0,784, 0,659,587,0,  523,0,0,0, 440,523,659,0,
+    698,0,659,0, 587,0,523,0,  587,0,0,0, 0,0,0,0,
+    784,0,0,659, 0,784,988,0,  880,0,784,0, 659,0,0,0,
+    698,0,880,0, 784,698,659,0, 587,0,0,494, 523,0,0,0
+  ];
+  function mallStep(i) {
+    const [root, fifth, chord] = MALL_CHORDS[Math.floor(i / 8) % 8];
+    const beat = i % 8;
+    if (beat === 0 || beat === 3 || beat === 6) chord.forEach(f => playTone(f, 0.55, 'sine', 0.018));
+    if (beat === 0 || beat === 3) playTone(root, 0.5, 'sine', 0.06);
+    if (beat === 4 || beat === 7) playTone(fifth, 0.35, 'sine', 0.05);
+    noise(7000, 6000, 0.05, beat % 2 ? 0.035 : 0.015);
+    const note = MALL_MELODY[i % 64];
+    if (note) playTone(note, 0.5, 'triangle', 0.028);
+  }
+
   function stopLoop() {
     if (loopTimer) {
       clearInterval(loopTimer);
@@ -147,13 +204,18 @@ const AudioEngine = (() => {
 
     const tick = () => {
       if (!enabled || !musicStarted) return;
+      if (currentTrack === 'game') {
+        mallStep(step);
+        step += 1;
+        return;
+      }
       const freq = track.notes[step % track.notes.length];
       playTone(freq, (track.tempoMs / 1000) * 0.85, track.type, track.gain);
       step += 1;
     };
 
     tick();
-    loopTimer = setInterval(tick, track.tempoMs);
+    loopTimer = setInterval(tick, currentTrack === 'game' ? 270 : track.tempoMs);
   }
 
   function setMusicTrack(trackName) {
@@ -193,6 +255,11 @@ const AudioEngine = (() => {
     playChime,
     playYourTurn,
     playVault,
+    playFlip,
+    playPlace,
+    playAttack,
+    playMiss,
+    playKill,
     setMusicTrack,
     startMusic,
     toggle

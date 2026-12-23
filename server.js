@@ -16,14 +16,15 @@ app.get('/', (req, res) => {
 });
 
 const shop = require('./shop');
-const WIN_KILLS = 5;
+// soul shop items: cost in souls and the effect on the card
+const ITEMS = { amethyst_amulet: { cost: 1, hp: 1 } };
 const rooms = new Map();
 const ROOM_SKIN_IDS = ['garden', 'desert', 'snowy', 'nether'];
 
 // Tells everyone in the room which skin is picked and who owns the room
 function sendRoomInfo(code) {
   const room = rooms.get(code);
-  if (room) io.to(code).emit('room-info', { ownerId: room.ownerId, skin: room.skin, stake: room.stake });
+  if (room) io.to(code).emit('room-info', { ownerId: room.ownerId, skin: room.skin, stake: room.stake, quota: room.quota });
 }
 const CODE_CHARS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
 const PLAYER_COLORS = ['#3b82f6', '#ef4444', '#22c55e', '#eab308'];
@@ -60,8 +61,8 @@ function resolveAttack(code, g, attacker, target) {
     g.units.delete(target.uid);
     attacker.x = target.x;
     attacker.y = target.y;
-    g.kills[attacker.ownerId] = (g.kills[attacker.ownerId] || 0) + 1;
-    if (g.kills[attacker.ownerId] >= WIN_KILLS) endMatch(code, attacker.ownerId);
+    g.souls[attacker.ownerId] = (g.souls[attacker.ownerId] || 0) + 1;
+    if (g.souls[attacker.ownerId] >= g.quota) endMatch(code, attacker.ownerId);
   } else if (!missed) {
     target.hp -= attacker.attack;
   }
@@ -141,6 +142,7 @@ function getGameSnapshot(room) {
   return {
     layout: g.layout,
     roomSkin: room.skin,
+    soulQuota: g.quota,
     turnNumber: g.turnNumber,
     timeLeft: g.timeLeft ?? TURN_DURATION_SEC,
     players: g.turnOrder.map((id, idx) => {
@@ -152,6 +154,7 @@ function getGameSnapshot(room) {
         isBot: Boolean(p && p.isBot),
         color: PLAYER_COLORS[idx % PLAYER_COLORS.length],
         emeralds: g.emeralds[id] ?? 1,
+        souls: g.souls[id] || 0,
         handCount: (g.hands[id] || []).length
       };
     }),
@@ -368,7 +371,8 @@ function startMatch(code) {
   const ranked = turnOrder.every(id => !room.players.get(id).isBot);
   room.game = {
     stake: ranked ? room.stake : 0,
-    kills: {},
+    souls: {},
+    quota: room.quota,
     layout,
     tileSet: new Set(layout.tiles),
     turnOrder,
@@ -459,6 +463,7 @@ io.on('connection', (socket) => {
       ownerId: socket.id,
       skin: 'garden',
       stake: 5,
+      quota: 10,
       game: null
     });
     socket.join(code);
@@ -508,6 +513,33 @@ io.on('connection', (socket) => {
     if (!room || room.game || room.ownerId !== socket.id || !ROOM_SKIN_IDS.includes(skin)) return;
     room.skin = skin;
     sendRoomInfo(code);
+  });
+
+  socket.on('set-quota', (value) => {
+    const code = socket.data.roomCode;
+    const room = rooms.get(code);
+    if (!room || room.game || room.ownerId !== socket.id || !Number.isInteger(value) || value < 5 || value > 30) return;
+    room.quota = value;
+    room.players.forEach((p) => { if (!p.isBot) p.ready = false; });
+    io.to(code).emit('unready');
+    io.to(code).emit('players-updated', getPlayers(code));
+    sendRoomInfo(code);
+  });
+
+  socket.on('buy-item', ({ uid, item } = {}, cb = () => {}) => {
+    const code = socket.data.roomCode;
+    const room = rooms.get(code);
+    const g = room && room.game;
+    const def = Object.hasOwn(ITEMS, item) ? ITEMS[item] : null;
+    const unit = g && g.units.get(uid);
+    if (!def || !unit || g.over || g.turnOrder[g.turnIndex] !== socket.id
+      || unit.ownerId !== socket.id || unit.item || (g.souls[socket.id] || 0) < def.cost) return cb({ ok: false });
+    g.souls[socket.id] -= def.cost;
+    unit.item = item;
+    unit.hp += def.hp;
+    unit.maxHp += def.hp;
+    io.to(code).emit('game-updated', getGameSnapshot(room));
+    cb({ ok: true });
   });
 
   socket.on('add-bot', (cb) => {

@@ -39,7 +39,7 @@
       <button id="btn-profile" class="icon-btn" title="Profile">
         <img id="menu-profile-icon" alt="Skin" />
       </button>
-      <button id="btn-sound" class="sound-btn" title="Sound" aria-label="Sound">🎵</button>
+      <button id="btn-sound" class="sound-btn" title="Sound" aria-label="Sound"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5 2h9v10h-1v1h-3v-1H9v-2h1V9h2V5H7v8H6v1H3v-1H2v-2h1v-1h2z" fill="#38bdf8" stroke="#000" stroke-width="1" stroke-linejoin="round"/></svg></button>
     </div>
   </section>
 
@@ -146,6 +146,7 @@
           <h2 class="panel-title">ROOM SKIN <span id="room-skin-hint"></span></h2>
           <div id="room-skin-picker" class="room-skin-picker"></div>
           <label class="stake-row">🔑 KEY STAKE <input id="stake-input" type="range" min="0" max="50" value="5" /> <span id="stake-value">5</span></label>
+          <label class="stake-row">👻 SOULS TO WIN <input id="quota-input" type="range" min="5" max="30" value="10" /> <span id="quota-value">10</span></label>
         </div>
 
         <div class="players-box panel-box">
@@ -158,6 +159,7 @@
 
   <!-- ==================== GAME BOARD SCREEN ==================== -->
   <section id="game-screen" class="screen bg-purple">
+    <div class="cube-sun" aria-hidden="true"><div><b></b><b></b><b></b><b></b><b></b><b></b></div></div>
     <header class="game-hud-top">
       <button id="btn-game-leave" class="small-pixel-btn door-btn" title="Leave Game" aria-label="Leave Game"><svg class="door-icon" viewBox="0 0 16 16" aria-hidden="true"><rect x="2" y="1" width="12" height="14" fill="#1e3a8a" stroke="#000" stroke-width="2"/><rect x="4" y="3" width="8" height="12" fill="#1d4ed8"/><circle cx="10.5" cy="9" r="1.3" fill="#fde047"/></svg></button>
       <div id="game-players-strip" class="game-players-strip"></div>
@@ -165,17 +167,34 @@
         <img id="hud-emerald-icon" alt="Emerald" />
         <span id="hud-emerald-count">1</span>
       </div>
+      <div class="emerald-badge soul-badge"><img id="hud-soul-icon" alt="Souls" /><span id="hud-soul-count">0/10</span></div>
       <div id="game-timer-text" class="game-timer-text">45s</div>
       <div id="game-status-text" class="game-status-text">TURN 1</div>
     </header>
 
+    <div class="game-middle">
+    <aside class="side-panel">
+      <h2 class="panel-title">CHAT</h2>
+      <div id="game-chat-messages" class="chat-messages"></div>
+      <div class="game-chat-row">
+        <input id="game-chat-input" type="text" maxlength="240" placeholder="SAY..." />
+        <button id="btn-game-chat-send" class="small-pixel-btn send-btn">&gt;</button>
+      </div>
+    </aside>
     <div class="board-viewport">
       <div id="lawn" class="lawn">
         <div id="game-board" class="game-board"></div>
       </div>
     </div>
+    <aside id="soul-shop" class="side-panel hidden">
+      <h2 class="panel-title">SOUL SHOP</h2>
+      <div id="soul-items"></div>
+      <div id="soul-hint"></div>
+    </aside>
+    </div>
 
     <div class="deck-bell-row">
+      <button id="btn-soul-shop" class="small-pixel-btn soul-shop-btn">SOUL SHOP</button>
       <button id="btn-done-turn" class="deskbell-btn" title="Done Turn" aria-label="Done Turn"><svg class="bell-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="10" y="2" width="4" height="3" fill="#fde047" stroke="#000" stroke-width="2"/><path d="M5 17 C5 10 8 6 12 6 C16 6 19 10 19 17 L21 19 L3 19 Z" fill="#facc15" stroke="#000" stroke-width="2"/><rect x="2" y="19" width="20" height="3" fill="#1f172e" stroke="#000" stroke-width="2"/></svg><span>DONE</span></button>
     </div>
     <div class="game-hand-bar panel-box">
@@ -229,5 +248,6 @@
   <script src="js/network.js"></script>
   <script src="js/main.js"></script>
   <script src="js/shop.js"></script>
+  <script src="js/souls.js"></script>
 </body>
 </html>

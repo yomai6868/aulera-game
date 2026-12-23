@@ -19,11 +19,11 @@ const ROOM_SKINS = (() => {
 
   // props: [image, side, position % from top, size multiplier]
   return {
-    garden: { name: 'GARDEN', bg: 'bg-purple', light: '#7ccf4f', dark: '#62b73a', ground: '#8a5a34', edge: '#3f7d25',
+    garden: { name: 'GARDEN', bg: 'bg-blue', light: '#7ccf4f', dark: '#62b73a', ground: '#8a5a34', edge: '#3f7d25',
       props: [[tree, 'left', 0, 1], [flower, 'left', 45, .6], [fence, 'left', 78, .8], [tree, 'right', 55, 1], [flower, 'right', 4, .6], [fence, 'right', 30, .8]] },
     desert: { name: 'DESERT', bg: 'bg-brown', light: '#f4d58d', dark: '#e3bc6a', ground: '#c99752', edge: '#8a5a2b',
       props: [[pyramid, 'left', 0, 1.1], [cactus, 'left', 42, .9], [skull, 'left', 82, .55], [cactus, 'right', 4, .9], [skull, 'right', 45, .55], [pyramid, 'right', 72, 1.1]] },
-    snowy: { name: 'SNOWY', bg: 'bg-purple', light: '#f1f8ff', dark: '#cbe3f7', ground: '#dbeafe', edge: '#7ba7d0',
+    snowy: { name: 'SNOWY', bg: 'bg-blue', light: '#f1f8ff', dark: '#cbe3f7', ground: '#dbeafe', edge: '#7ba7d0',
       props: [[pine, 'left', 0, 1], [ice, 'left', 45, .75], [snowman, 'left', 68, .85], [snowman, 'right', 0, .85], [pine, 'right', 38, 1], [ice, 'right', 80, .75]] },
     nether: { name: 'NETHER', bg: 'bg-darkred', light: '#8f3b3b', dark: '#6e2a2c', ground: '#3d1517', edge: '#1d0809',
       props: [[fungus, 'left', 0, .95], [lava, 'left', 46, 1], [fire, 'left', 74, .7], [glow, 'right', 0, .65], [fire, 'right', 34, .7], [lava, 'right', 72, 1]] }
@@ -33,7 +33,7 @@ const ROOM_SKINS = (() => {
 function applyRoomSkin(skinId) {
   const skin = ROOM_SKINS[skinId] || ROOM_SKINS.garden;
   const screen = document.getElementById('game-screen');
-  screen.classList.remove('bg-purple', 'bg-brown', 'bg-darkred');
+  screen.classList.remove('bg-purple', 'bg-blue', 'bg-brown', 'bg-darkred');
   screen.classList.add(skin.bg);
   const lawn = document.getElementById('lawn');
   if (lawn.dataset.skin === skinId) return;

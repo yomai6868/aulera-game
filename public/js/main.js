@@ -109,7 +109,7 @@ function createCardElement(cardDef, { onClick, borderColor, hpOverride } = {}) {
 
   el.addEventListener('click', (e) => {
     e.stopPropagation();
-    AudioEngine.playClick();
+    AudioEngine.playFlip();
     el.classList.toggle('flipped');
     if (onClick) onClick(el);
   });
@@ -260,6 +260,9 @@ function shredCard(card) {
 
 function playCombat({ type, uid, x, y, fx }) {
   const board = document.getElementById('game-board');
+  if (type === 'hit') AudioEngine.playAttack();
+  else if (type === 'death') AudioEngine.playKill();
+  else AudioEngine.playMiss();
   if (type === 'hit') {
     hitTimes.set(uid, Date.now());
   } else if (type === 'death') {
@@ -267,6 +270,7 @@ function playCombat({ type, uid, x, y, fx }) {
     if (card) {
       shredCard(card);
       playSkinFx(fx, card.getBoundingClientRect());
+      floatSoul(card.getBoundingClientRect());
     }
   } else {
     const tile = board.querySelector(`[data-key="${x},${y}"]`);
@@ -321,7 +325,10 @@ function renderGameBoard() {
       img.alt = p.name;
       const label = document.createElement('span');
       label.textContent = p.name;
-      chip.append(img, label);
+      const souls = document.createElement('span');
+      souls.className = 'chip-souls';
+      souls.textContent = `${p.souls} SOULS`;
+      chip.append(img, label, souls);
       strip.appendChild(chip);
     });
   }
@@ -375,11 +382,11 @@ function renderGameBoard() {
 
       if (u) {
         const def = getCardDef(u.cardId);
-        const cardEl = createCardElement(def, {
+        const cardEl = createCardElement({ ...def, health: u.maxHp }, {
           borderColor: u.color,
           hpOverride: u.hp,
           onClick: () => {
-            if (!myTurn) return;
+            if (!myTurn || giveItem(u)) return;
             if (u.ownerId === Network.getId()) {
               selectedHandIndex = null;
               selectedUnitUid = (selectedUnitUid === u.uid) ? null : u.uid;
@@ -394,6 +401,10 @@ function renderGameBoard() {
         });
         if (selectedUnitUid === u.uid) cardEl.classList.add('selected');
         cardEl.dataset.uid = u.uid;
+        const item = SOUL_ITEMS.find(i => i.id === u.item);
+        if (item) {
+          cardEl.appendChild(Object.assign(new Image(), { src: item.icon, className: 'card-item', title: item.name }));
+        }
         // the board is rebuilt often, so resume a running hit effect where it was
         const elapsed = Date.now() - (hitTimes.get(u.uid) || 0);
         if (elapsed < HIT_MS) {
@@ -503,7 +514,11 @@ function renderPlayers(players) {
 }
 
 function appendChatMessage(msg) {
-  const box = document.getElementById('chat-messages');
+  addChatRow(document.getElementById('chat-messages'), msg);
+  addChatRow(document.getElementById('game-chat-messages'), msg);
+}
+
+function addChatRow(box, msg) {
   const row = document.createElement('div');
   row.className = 'chat-msg';
   const avatar = document.createElement('img');
@@ -630,6 +645,10 @@ Network.onMatchStarted((snap) => {
 });
 Network.onGameUpdated((snap) => {
   const prevTurnId = lastTurnId;
+  // a card we haven't seen before was just put down (by anyone, bots included)
+  if (gameState && snap && snap.units.some(u => !gameState.units.some(o => o.uid === u.uid))) {
+    AudioEngine.playPlace();
+  }
   gameState = snap;
   lastTurnId = snap ? snap.currentTurnId : null;
   if (snap && snap.currentTurnId === Network.getId() && prevTurnId !== Network.getId()) {

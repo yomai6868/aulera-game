@@ -588,6 +588,8 @@ html, body {
   border-color: #ef4444;
 }
 .deck-bell-row {
+  gap: 14px;
+  align-items: center;
   width: 100%;
   max-width: 1100px;
   display: flex;
@@ -697,3 +699,45 @@ html, body {
 
 .game-player-chip { flex-direction: column; gap: 4px; padding: 6px 10px; min-width: 84px; }
 .game-player-chip img { width: 56px; height: 56px; }
+
+/* ==================== CUBE SUN (garden and snowy) ==================== */
+.cube-sun { display: none; position: absolute; top: 130px; right: 7%; width: 90px; height: 90px; perspective: 500px; pointer-events: none; z-index: 0; filter: drop-shadow(0 0 28px #fde047); }
+#game-screen.bg-blue .cube-sun { display: block; }
+.board-viewport, .deck-bell-row, .game-hand-bar, .game-hud-top { position: relative; z-index: 1; }
+.cube-sun div { width: 100%; height: 100%; position: relative; transform-style: preserve-3d; animation: sun-spin 14s linear infinite; }
+.cube-sun b { position: absolute; inset: 0; background: #fde047; border: 10px solid #fbbf24; }
+.cube-sun b:nth-child(1) { transform: translateZ(45px); }
+.cube-sun b:nth-child(2) { transform: rotateY(90deg) translateZ(45px); }
+.cube-sun b:nth-child(3) { transform: rotateY(180deg) translateZ(45px); }
+.cube-sun b:nth-child(4) { transform: rotateY(-90deg) translateZ(45px); }
+.cube-sun b:nth-child(5) { transform: rotateX(90deg) translateZ(45px); }
+.cube-sun b:nth-child(6) { transform: rotateX(-90deg) translateZ(45px); }
+@keyframes sun-spin { from { transform: rotateX(-25deg) rotateY(0); } to { transform: rotateX(-25deg) rotateY(360deg); } }
+
+/* ==================== IN-MATCH CHAT & SOUL SHOP ==================== */
+.game-middle { flex: 1; width: 100%; min-height: 0; display: flex; gap: 10px; padding: 0 10px; position: relative; z-index: 1; }
+.game-middle .board-viewport { width: auto; min-width: 0; }
+.side-panel { width: 240px; flex-shrink: 0; min-height: 0; display: flex; flex-direction: column; gap: 8px; background: #1f172e; border: 6px solid #000; padding: 8px; }
+#game-chat-messages { flex: 1; min-height: 0; overflow-y: auto; }
+.game-chat-row { display: flex; gap: 6px; }
+.game-chat-row input { flex: 1; min-width: 0; font-family: inherit; background: #120b1f; color: #fff; border: 4px solid #000; padding: 6px; }
+#soul-shop { position: relative; overflow: hidden; background: linear-gradient(#0b1026, #06324a); }
+#soul-shop.hidden { display: none; }
+#soul-shop > :not(.rising-soul) { position: relative; z-index: 1; }
+.rising-soul { position: absolute; bottom: -50px; opacity: 0; pointer-events: none; animation: rise linear infinite; }
+@keyframes rise { 10% { opacity: 0.6; } 50% { transform: translate(12px, -35vh); } 80% { opacity: 0.3; } 100% { transform: translate(-8px, -70vh); opacity: 0; } }
+#soul-items { display: flex; flex-direction: column; gap: 8px; overflow-y: auto; }
+.soul-item { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 8px; font-family: inherit; color: #fff; background: rgba(46, 16, 101, 0.92); border: 5px solid #000; cursor: pointer; }
+.soul-item > img { width: 48px; height: 54px; }
+.soul-item span { display: flex; align-items: center; gap: 6px; font-weight: 700; }
+.soul-item span img, .soul-badge img { width: 20px; height: 24px; }
+.soul-item.picking { border-color: #fde047; }
+.soul-item:disabled { opacity: 0.5; cursor: not-allowed; }
+#soul-hint { font-size: 0.7rem; text-align: center; }
+.soul-badge { color: #67e8f9; }
+.soul-shop-btn { background: #0e7490; }
+.card-item { position: absolute; top: -6px; right: -6px; width: 22px; height: 25px; z-index: 5; pointer-events: none; }
+.chip-souls { font-size: 0.7rem; color: #67e8f9; }
+.soul-drop { background: center / 45% no-repeat; animation: soul-drop 1.2s ease-out forwards; }
+@keyframes soul-drop { 100% { transform: translateY(-90px); opacity: 0; } }
+@media (max-width: 800px) { .side-panel { width: 130px; } }
