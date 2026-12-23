@@ -10,7 +10,6 @@
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
-  <!-- TOP-TO-BOTTOM PIXEL DITHER TRANSITION OVERLAY -->
   <canvas id="transition-canvas"></canvas>
 
   <!-- ==================== MAIN MENU ==================== -->
@@ -84,8 +83,8 @@
       </aside>
 
       <div class="panel-box deck-slots-panel">
-        <h2 class="panel-title">YOUR DECK (<span id="deck-slot-count">0</span> / 40)</h2>
-        <div id="deck-slots-grid" class="deck-slots-grid"></div>
+        <h2 class="panel-title">STACKED DECK (<span id="deck-slot-count">0</span> / 40)</h2>
+        <div id="deck-stacks-grid" class="deck-stacks-grid"></div>
       </div>
     </div>
   </section>
@@ -98,7 +97,10 @@
         <span class="label">ROOM</span>
         <span id="room-code-text" class="code">----</span>
       </div>
-      <button id="btn-room-edit-deck" class="small-pixel-btn deck-small-btn">EDIT DECK</button>
+      <div class="header-actions">
+        <button id="btn-add-bot" class="small-pixel-btn bot-btn">+ BOT</button>
+        <button id="btn-room-edit-deck" class="small-pixel-btn deck-small-btn">EDIT DECK</button>
+      </div>
     </header>
 
     <div class="room-layout">
@@ -160,7 +162,8 @@
         <img id="hud-emerald-icon" alt="Emerald" />
         <span id="hud-emerald-count">1</span>
       </div>
-      <div id="game-status-text" class="game-status-text">PLACE OR MOVE A CARD</div>
+      <div id="game-status-text" class="game-status-text">TURN 1</div>
+      <button id="btn-done-turn" class="small-pixel-btn done-btn">DONE</button>
     </header>
 
     <div class="board-viewport">

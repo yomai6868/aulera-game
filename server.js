@@ -6,7 +6,7 @@ const { Server } = require('socket.io');
 const app = express();
 const server = http.createServer(app);
 const io = new Server(server, {
-  maxHttpBufferSize: 5e6 // ~5MB max for base64 image uploads in chat
+  maxHttpBufferSize: 5e6
 });
 
 app.use(express.static(path.join(__dirname, 'public')));
@@ -17,9 +17,8 @@ app.get('/', (req, res) => {
 
 const rooms = new Map();
 const CODE_CHARS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
-const PLAYER_COLORS = ['#3b82f6', '#ef4444', '#22c55e', '#eab308']; // Blue, Red, Green, Yellow
+const PLAYER_COLORS = ['#3b82f6', '#ef4444', '#22c55e', '#eab308'];
 
-// Server-side card definitions (matches public/js/sprites.js)
 const CARD_DEFS = {
   pig: {
     id: 'pig',
@@ -27,8 +26,8 @@ const CARD_DEFS = {
     cost: 1,
     attack: 1,
     health: 1,
-    moveRange: 1,   // 1x1 crosshair (orthogonal 1 tile)
-    attackRange: 1  // 1x1 crosshair (orthogonal 1 tile)
+    moveRange: 1,
+    attackRange: 1
   }
 };
 
@@ -48,11 +47,7 @@ function getPlayers(code) {
   return room ? Array.from(room.players.values()) : [];
 }
 
-// Build valid tile coordinates for 2, 3, or 4 players
-// Each player gets at least an 8x8 area in front of them:
-// - 2 players: vertical rectangle (8 wide x 16 tall)
-// - 3 players: T-shape (top 16x8 + bottom-center 8x8)
-// - 4 players: + cross (center 8x8 + 4 arms of 8x8 = 24x24 bounding box)
+// 5x5 tiles per player quadrant/arm (much cleaner & larger cards)
 function buildBoardLayout(playerCount) {
   const tiles = new Set();
   const addRect = (x0, y0, w, h) => {
@@ -64,45 +59,30 @@ function buildBoardLayout(playerCount) {
   };
 
   if (playerCount <= 2) {
-    // 2 players: 8x16 rectangle (Blue bottom, Red top)
-    addRect(0, 0, 8, 16);
+    // 2 players: 5x10 rectangle
+    addRect(0, 0, 5, 10);
     return {
-      width: 8,
-      height: 16,
-      tiles: Array.from(tiles),
-      seats: [
-        { side: 'bottom', x: 3.5, y: 16 },
-        { side: 'top', x: 3.5, y: -1 }
-      ]
+      width: 5,
+      height: 10,
+      tiles: Array.from(tiles)
     };
   } else if (playerCount === 3) {
-    // 3 players: T-shape (Blue bottom, Red left, Green right)
-    addRect(0, 0, 16, 8);   // Top bar (left + right arms)
-    addRect(4, 8, 8, 8);    // Bottom center stem
+    // 3 players: T-shape (top 10x5 + bottom stem 5x5)
+    addRect(0, 0, 10, 5);
+    addRect(2, 5, 5, 5);
     return {
-      width: 16,
-      height: 16,
-      tiles: Array.from(tiles),
-      seats: [
-        { side: 'bottom', x: 7.5, y: 16 },
-        { side: 'left', x: -1, y: 3.5 },
-        { side: 'right', x: 16, y: 3.5 }
-      ]
+      width: 10,
+      height: 10,
+      tiles: Array.from(tiles)
     };
   } else {
-    // 4 players: Plus (+) cross shape (Blue bottom, Red left, Green right, Yellow top)
-    addRect(8, 0, 8, 24);   // Vertical bar
-    addRect(0, 8, 24, 8);   // Horizontal bar
+    // 4 players: Plus (+) cross shape (5x15 + 15x5)
+    addRect(5, 0, 5, 15);
+    addRect(0, 5, 15, 5);
     return {
-      width: 24,
-      height: 24,
-      tiles: Array.from(tiles),
-      seats: [
-        { side: 'bottom', x: 11.5, y: 24 },
-        { side: 'left', x: -1, y: 11.5 },
-        { side: 'right', x: 24, y: 11.5 },
-        { side: 'top', x: 11.5, y: -1 }
-      ]
+      width: 15,
+      height: 15,
+      tiles: Array.from(tiles)
     };
   }
 }
@@ -110,22 +90,24 @@ function buildBoardLayout(playerCount) {
 function getGameSnapshot(room) {
   const g = room.game;
   if (!g) return null;
+  const currentTurnId = g.turnOrder[g.turnIndex];
   return {
     layout: g.layout,
+    turnNumber: g.turnNumber,
     players: g.turnOrder.map((id, idx) => {
       const p = room.players.get(id);
       return {
         id,
         name: p ? p.name : 'Player',
         skin: p ? p.skin : 'cat',
+        isBot: Boolean(p && p.isBot),
         color: PLAYER_COLORS[idx % PLAYER_COLORS.length],
         emeralds: g.emeralds[id] ?? 1,
-        handCount: (g.hands[id] || []).length,
-        seat: g.layout.seats[idx] || { side: 'bottom', x: 0, y: 0 }
+        handCount: (g.hands[id] || []).length
       };
     }),
     turnIndex: g.turnIndex,
-    currentTurnId: g.turnOrder[g.turnIndex],
+    currentTurnId,
     units: Array.from(g.units.values())
   };
 }
@@ -134,8 +116,179 @@ function sendPrivateHands(room) {
   const g = room.game;
   if (!g) return;
   g.turnOrder.forEach((id) => {
-    io.to(id).emit('your-hand', g.hands[id] || []);
+    const p = room.players.get(id);
+    if (p && !p.isBot) {
+      io.to(id).emit('your-hand', g.hands[id] || []);
+    }
   });
+}
+
+function getUnitAt(g, x, y) {
+  for (const u of g.units.values()) {
+    if (u.x === x && u.y === y) return u;
+  }
+  return null;
+}
+
+function isOrthogonalStep(x1, y1, x2, y2, range) {
+  const dx = Math.abs(x1 - x2);
+  const dy = Math.abs(y1 - y2);
+  return (dx === 0 && dy > 0 && dy <= range) || (dy === 0 && dx > 0 && dx <= range);
+}
+
+function finishTurn(code, actorId) {
+  const room = rooms.get(code);
+  if (!room || !room.game) return;
+  const g = room.game;
+  const currentId = g.turnOrder[g.turnIndex];
+  if (actorId && currentId !== actorId) return;
+
+  // PvZ Heroes style: gain +1 emerald (capped at 10) when ending your turn with DONE
+  g.emeralds[currentId] = Math.min(10, (g.emeralds[currentId] || 0) + 1);
+
+  // Draw 1 card if deck/hand allows
+  const p = room.players.get(currentId);
+  const deck = (p && Array.isArray(p.deck) && p.deck.length > 0) ? p.deck : ['pig'];
+  if ((g.hands[currentId] || []).length < 8) {
+    const drawId = deck[g.turnNumber % deck.length] || 'pig';
+    g.hands[currentId].push(CARD_DEFS[drawId] ? drawId : 'pig');
+  }
+
+  // Advance turn & reset per-turn unit flags
+  g.turnIndex = (g.turnIndex + 1) % g.turnOrder.length;
+  g.turnNumber += 1;
+  g.units.forEach((u) => {
+    u.movedThisTurn = false;
+    u.attackedThisTurn = false;
+  });
+
+  io.to(code).emit('game-updated', getGameSnapshot(room));
+  sendPrivateHands(room);
+  scheduleBotTurnIfNeeded(code);
+}
+
+function runBotStep(code, botId) {
+  const room = rooms.get(code);
+  if (!room || !room.game) return;
+  const g = room.game;
+  if (g.turnOrder[g.turnIndex] !== botId) return;
+
+  const botUnits = Array.from(g.units.values()).filter(u => u.ownerId === botId);
+  const enemies = Array.from(g.units.values()).filter(u => u.ownerId !== botId);
+
+  // 1. Moderately smart attack: prioritize killable enemies in range, else any enemy in range
+  for (const u of botUnits) {
+    if (u.attackedThisTurn) continue;
+    const def = CARD_DEFS[u.cardId];
+    const targets = enemies.filter(e => isOrthogonalStep(u.x, u.y, e.x, e.y, def.attackRange));
+    if (targets.length > 0) {
+      targets.sort((a, b) => (a.hp <= u.attack ? -1 : 1) - (b.hp <= u.attack ? -1 : 1));
+      const target = targets[0];
+      if (u.attack >= target.hp) {
+        g.units.delete(target.uid);
+        u.x = target.x;
+        u.y = target.y;
+      } else {
+        target.hp -= u.attack;
+      }
+      u.attackedThisTurn = true;
+      u.movedThisTurn = true;
+      io.to(code).emit('game-updated', getGameSnapshot(room));
+      setTimeout(() => runBotStep(code, botId), 450);
+      return;
+    }
+  }
+
+  // 2. Moderately smart movement: step closer to nearest enemy if possible
+  for (const u of botUnits) {
+    if (u.movedThisTurn) continue;
+    const def = CARD_DEFS[u.cardId];
+    const dirs = [
+      [1, 0], [-1, 0], [0, 1], [0, -1]
+    ];
+    let bestTile = null;
+    let bestDist = Infinity;
+
+    for (const [dx, dy] of dirs) {
+      const nx = u.x + dx;
+      const ny = u.y + dy;
+      if (!g.tileSet.has(`${nx},${ny}`) || getUnitAt(g, nx, ny)) continue;
+      const minEnemyDist = enemies.length > 0
+        ? Math.min(...enemies.map(e => Math.abs(e.x - nx) + Math.abs(e.y - ny)))
+        : 0;
+      if (minEnemyDist < bestDist) {
+        bestDist = minEnemyDist;
+        bestTile = { x: nx, y: ny };
+      }
+    }
+
+    if (bestTile) {
+      u.x = bestTile.x;
+      u.y = bestTile.y;
+      u.movedThisTurn = true;
+      io.to(code).emit('game-updated', getGameSnapshot(room));
+      setTimeout(() => runBotStep(code, botId), 450);
+      return;
+    }
+  }
+
+  // 3. Place cards if emeralds allow, preferring tiles adjacent to enemies or center
+  const hand = g.hands[botId] || [];
+  for (let i = 0; i < hand.length; i++) {
+    const def = CARD_DEFS[hand[i]];
+    if (!def || (g.emeralds[botId] || 0) < def.cost) continue;
+
+    let bestSpot = null;
+    let bestScore = Infinity;
+    for (const key of g.tileSet) {
+      const [tx, ty] = key.split(',').map(Number);
+      if (getUnitAt(g, tx, ty)) continue;
+      const dist = enemies.length > 0
+        ? Math.min(...enemies.map(e => Math.abs(e.x - tx) + Math.abs(e.y - ty)))
+        : Math.abs(tx - Math.floor(g.layout.width / 2)) + Math.abs(ty - Math.floor(g.layout.height / 2));
+      if (dist < bestScore) {
+        bestScore = dist;
+        bestSpot = { x: tx, y: ty };
+      }
+    }
+
+    if (bestSpot) {
+      g.emeralds[botId] -= def.cost;
+      hand.splice(i, 1);
+      const colorIdx = g.turnOrder.indexOf(botId);
+      const uid = `u_${g.nextUid++}`;
+      g.units.set(uid, {
+        uid,
+        cardId: def.id,
+        ownerId: botId,
+        color: PLAYER_COLORS[colorIdx >= 0 ? colorIdx % 4 : 0],
+        x: bestSpot.x,
+        y: bestSpot.y,
+        hp: def.health,
+        maxHp: def.health,
+        attack: def.attack,
+        movedThisTurn: true,
+        attackedThisTurn: true
+      });
+      io.to(code).emit('game-updated', getGameSnapshot(room));
+      setTimeout(() => runBotStep(code, botId), 450);
+      return;
+    }
+  }
+
+  // 4. End bot turn
+  finishTurn(code, botId);
+}
+
+function scheduleBotTurnIfNeeded(code) {
+  const room = rooms.get(code);
+  if (!room || !room.game) return;
+  const g = room.game;
+  const currentId = g.turnOrder[g.turnIndex];
+  const player = room.players.get(currentId);
+  if (player && player.isBot) {
+    setTimeout(() => runBotStep(code, currentId), 650);
+  }
 }
 
 function startMatch(code) {
@@ -147,11 +300,10 @@ function startMatch(code) {
   const emeralds = {};
   const hands = {};
   turnOrder.forEach((id) => {
-    emeralds[id] = 1; // Starts at 1 emerald; rises +1 each time you make a move
-    // Starting hand of 5 Pigs (or from player's saved deck if sent)
+    emeralds[id] = 1;
     const p = room.players.get(id);
-    const deck = (p && Array.isArray(p.deck) && p.deck.length > 0) ? p.deck : Array(40).fill('pig');
-    hands[id] = deck.slice(0, 8).map((cardId) => CARD_DEFS[cardId] ? cardId : 'pig');
+    const deck = (p && Array.isArray(p.deck) && p.deck.length > 0) ? p.deck : Array(8).fill('pig');
+    hands[id] = deck.slice(0, 5).map((cardId) => CARD_DEFS[cardId] ? cardId : 'pig');
   });
 
   room.game = {
@@ -159,27 +311,16 @@ function startMatch(code) {
     tileSet: new Set(layout.tiles),
     turnOrder,
     turnIndex: 0,
+    turnNumber: 1,
     emeralds,
     hands,
-    units: new Map(), // unitId -> { uid, cardId, ownerId, color, x, y, hp, maxHp, attack }
+    units: new Map(),
     nextUid: 1
   };
 
   io.to(code).emit('match-started', getGameSnapshot(room));
   sendPrivateHands(room);
-}
-
-function isOrthogonalStep(x1, y1, x2, y2, range) {
-  const dx = Math.abs(x1 - x2);
-  const dy = Math.abs(y1 - y2);
-  return (dx === 0 && dy > 0 && dy <= range) || (dy === 0 && dx > 0 && dx <= range);
-}
-
-function getUnitAt(g, x, y) {
-  for (const u of g.units.values()) {
-    if (u.x === x && u.y === y) return u;
-  }
-  return null;
+  scheduleBotTurnIfNeeded(code);
 }
 
 function leaveCurrentRoom(socket) {
@@ -192,7 +333,8 @@ function leaveCurrentRoom(socket) {
   socket.leave(code);
   socket.data.roomCode = null;
 
-  if (room.players.size === 0) {
+  const humansLeft = Array.from(room.players.values()).filter(p => !p.isBot);
+  if (humansLeft.length === 0) {
     rooms.delete(code);
   } else {
     io.to(code).emit('players-updated', getPlayers(code));
@@ -210,6 +352,7 @@ io.on('connection', (socket) => {
       id: socket.id,
       name: String(name || 'Player').trim().slice(0, 16) || 'Player',
       skin: skin === 'dog' ? 'dog' : 'cat',
+      isBot: false,
       ready: false,
       deck: Array.isArray(deck) ? deck.slice(0, 40) : ['pig']
     };
@@ -241,6 +384,7 @@ io.on('connection', (socket) => {
       id: socket.id,
       name: String(name || 'Player').trim().slice(0, 16) || 'Player',
       skin: skin === 'dog' ? 'dog' : 'cat',
+      isBot: false,
       ready: false,
       deck: Array.isArray(deck) ? deck.slice(0, 40) : ['pig']
     };
@@ -253,6 +397,44 @@ io.on('connection', (socket) => {
     io.to(cleanCode).emit('players-updated', players);
     io.to(cleanCode).emit('system-message', `${player.name} joined the room.`);
     if (ack) ack({ ok: true, code: cleanCode, players });
+  });
+
+  socket.on('add-bot', (cb) => {
+    const code = socket.data.roomCode;
+    const room = rooms.get(code);
+    if (!room || room.players.size >= 4) {
+      if (cb) cb({ ok: false, error: 'Room full (max 4)' });
+      return;
+    }
+    const botIndex = Array.from(room.players.values()).filter(p => p.isBot).length + 1;
+    const botId = `bot_${Date.now()}_${botIndex}`;
+    const bot = {
+      id: botId,
+      name: `BOT ${botIndex}`,
+      skin: botIndex % 2 === 0 ? 'dog' : 'cat',
+      isBot: true,
+      ready: true,
+      deck: Array(12).fill('pig')
+    };
+    room.players.set(botId, bot);
+    const players = getPlayers(code);
+    io.to(code).emit('players-updated', players);
+    io.to(code).emit('system-message', `${bot.name} joined the room.`);
+    if (cb) cb({ ok: true, players });
+  });
+
+  socket.on('remove-bot', (botId, cb) => {
+    const code = socket.data.roomCode;
+    const room = rooms.get(code);
+    if (!room) return;
+    const target = room.players.get(botId);
+    if (target && target.isBot) {
+      room.players.delete(botId);
+      const players = getPlayers(code);
+      io.to(code).emit('players-updated', players);
+      io.to(code).emit('system-message', `${target.name} was removed.`);
+      if (cb) cb({ ok: true, players });
+    }
   });
 
   socket.on('update-profile', ({ name, skin, deck } = {}) => {
@@ -282,7 +464,7 @@ io.on('connection', (socket) => {
     const players = getPlayers(code);
     io.to(code).emit('players-updated', players);
 
-    const allReady = players.length >= 1 && players.every(p => p.ready);
+    const allReady = players.length >= 2 && players.every(p => p.ready);
     if (allReady) {
       io.to(code).emit('system-message', 'EVERYONE IS SUITED UP! STARTING MATCH...');
       startMatch(code);
@@ -293,12 +475,16 @@ io.on('connection', (socket) => {
     if (cb) cb({ ok: true, ready: player.ready, allReady });
   });
 
-  // Place a card from your hand onto ANY empty board tile (costs emeralds)
   socket.on('place-card', ({ handIndex, x, y } = {}, cb) => {
     const code = socket.data.roomCode;
     const room = rooms.get(code);
     if (!room || !room.game) return;
     const g = room.game;
+
+    if (g.turnOrder[g.turnIndex] !== socket.id) {
+      if (cb) cb({ ok: false, error: 'Not your turn' });
+      return;
+    }
 
     const hand = g.hands[socket.id];
     if (!hand || handIndex < 0 || handIndex >= hand.length) {
@@ -310,7 +496,7 @@ io.on('connection', (socket) => {
     if (!def) return;
 
     if (!g.tileSet.has(`${x},${y}`) || getUnitAt(g, x, y)) {
-      if (cb) cb({ ok: false, error: 'Tile occupied or invalid' });
+      if (cb) cb({ ok: false, error: 'Tile occupied' });
       return;
     }
     if ((g.emeralds[socket.id] || 0) < def.cost) {
@@ -331,7 +517,9 @@ io.on('connection', (socket) => {
       y,
       hp: def.health,
       maxHp: def.health,
-      attack: def.attack
+      attack: def.attack,
+      movedThisTurn: true,
+      attackedThisTurn: true
     });
 
     io.to(code).emit('game-updated', getGameSnapshot(room));
@@ -339,13 +527,16 @@ io.on('connection', (socket) => {
     if (cb) cb({ ok: true });
   });
 
-  // Make a move: move a unit OR attack an enemy unit within its crosshair pattern.
-  // Making a move grants +1 emerald (PvZ Heroes style).
   socket.on('move-or-attack', ({ uid, tx, ty } = {}, cb) => {
     const code = socket.data.roomCode;
     const room = rooms.get(code);
     if (!room || !room.game) return;
     const g = room.game;
+
+    if (g.turnOrder[g.turnIndex] !== socket.id) {
+      if (cb) cb({ ok: false, error: 'Not your turn' });
+      return;
+    }
 
     const unit = g.units.get(uid);
     if (!unit || unit.ownerId !== socket.id) {
@@ -362,14 +553,17 @@ io.on('connection', (socket) => {
 
     if (target) {
       if (target.ownerId === socket.id) {
-        if (cb) cb({ ok: false, error: 'Cannot attack your own card' });
+        if (cb) cb({ ok: false, error: 'Cannot attack own card' });
+        return;
+      }
+      if (unit.attackedThisTurn) {
+        if (cb) cb({ ok: false, error: 'Already attacked this turn' });
         return;
       }
       if (!isOrthogonalStep(unit.x, unit.y, tx, ty, def.attackRange)) {
         if (cb) cb({ ok: false, error: 'Out of attack range' });
         return;
       }
-      // Beat target if attack >= health, otherwise deal damage
       if (unit.attack >= target.hp) {
         g.units.delete(target.uid);
         unit.x = tx;
@@ -377,20 +571,35 @@ io.on('connection', (socket) => {
       } else {
         target.hp -= unit.attack;
       }
-      g.emeralds[socket.id] = (g.emeralds[socket.id] || 0) + 1;
+      unit.attackedThisTurn = true;
     } else {
+      if (unit.movedThisTurn) {
+        if (cb) cb({ ok: false, error: 'Already moved this turn' });
+        return;
+      }
       if (!isOrthogonalStep(unit.x, unit.y, tx, ty, def.moveRange)) {
         if (cb) cb({ ok: false, error: 'Out of movement range' });
         return;
       }
       unit.x = tx;
       unit.y = ty;
-      g.emeralds[socket.id] = (g.emeralds[socket.id] || 0) + 1;
+      unit.movedThisTurn = true;
     }
 
-    // Advance turn
-    g.turnIndex = (g.turnIndex + 1) % g.turnOrder.length;
     io.to(code).emit('game-updated', getGameSnapshot(room));
+    if (cb) cb({ ok: true });
+  });
+
+  socket.on('done-turn', (cb) => {
+    const code = socket.data.roomCode;
+    const room = rooms.get(code);
+    if (!room || !room.game) return;
+    const g = room.game;
+    if (g.turnOrder[g.turnIndex] !== socket.id) {
+      if (cb) cb({ ok: false, error: 'Not your turn' });
+      return;
+    }
+    finishTurn(code, socket.id);
     if (cb) cb({ ok: true });
   });
 

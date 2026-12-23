@@ -7,10 +7,13 @@ const Network = (() => {
   function getId() { return socket.id; }
   function createRoom(profile, deck, cb) { socket.emit('create-room', { ...profile, deck }, cb); }
   function joinRoom(code, profile, deck, cb) { socket.emit('join-room', { code, name: profile.name, skin: profile.skin, deck }, cb); }
+  function addBot(cb) { socket.emit('add-bot', cb); }
+  function removeBot(botId, cb) { socket.emit('remove-bot', botId, cb); }
   function updateProfile(profile, deck) { socket.emit('update-profile', { ...profile, deck }); }
   function toggleReady(cb) { socket.emit('toggle-ready', cb); }
   function placeCard(handIndex, x, y, cb) { socket.emit('place-card', { handIndex, x, y }, cb); }
   function moveOrAttack(uid, tx, ty, cb) { socket.emit('move-or-attack', { uid, tx, ty }, cb); }
+  function doneTurn(cb) { socket.emit('done-turn', cb); }
   function sendChat(type, content) { socket.emit('chat-message', { type, content }); }
   function leaveRoom() { socket.emit('leave-room'); }
 
@@ -22,8 +25,8 @@ const Network = (() => {
   function onYourHand(cb) { socket.on('your-hand', cb); }
 
   return {
-    getId, createRoom, joinRoom, updateProfile, toggleReady,
-    placeCard, moveOrAttack, sendChat, leaveRoom,
+    getId, createRoom, joinRoom, addBot, removeBot, updateProfile, toggleReady,
+    placeCard, moveOrAttack, doneTurn, sendChat, leaveRoom,
     onPlayersUpdated, onChatMessage, onSystemMessage,
     onMatchStarted, onGameUpdated, onYourHand
   };

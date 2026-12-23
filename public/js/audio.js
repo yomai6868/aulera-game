@@ -1,114 +1,147 @@
 // =========================================================================
-// CHILL 8-BIT MUSIC & SFX ENGINE (Web Audio API)
+// PROCEDURAL WEB AUDIO SFX & CONTEXTUAL MUSIC ENGINE
 // =========================================================================
 const AudioEngine = (() => {
   let ctx = null;
-  let master = null;
   let enabled = true;
-  let playing = false;
-  let timer = null;
+  let musicStarted = false;
+  let currentTrack = null; // 'menu' | 'room' | 'game'
+  let loopTimer = null;
   let step = 0;
 
-  // Cmaj7 - Am7 - Fmaj7 - G6 progression
-  const CHORDS = [
-    [261.63, 329.63, 392.00, 493.88],
-    [220.00, 261.63, 329.63, 392.00],
-    [174.61, 220.00, 261.63, 329.63],
-    [196.00, 246.94, 293.66, 329.63]
-  ];
-  const BASS = [130.81, 110.00, 87.31, 98.00];
-  const LEAD = [
-    523.25, 0, 493.88, 392.00, 440.00, 0, 392.00, 0,
-    349.23, 0, 392.00, 440.00, 392.00, 0, 329.63, 0
-  ];
+  const TRACKS = {
+    menu: {
+      tempoMs: 260,
+      notes: [261.63, 329.63, 392.00, 523.25, 392.00, 329.63, 293.66, 392.00],
+      type: 'triangle',
+      gain: 0.032
+    },
+    room: {
+      tempoMs: 340,
+      notes: [220.00, 261.63, 329.63, 293.66, 246.94, 293.66, 329.63, 392.00],
+      type: 'sine',
+      gain: 0.034
+    },
+    game: {
+      tempoMs: 210,
+      notes: [196.00, 246.94, 293.66, 392.00, 349.23, 293.66, 246.94, 329.63],
+      type: 'square',
+      gain: 0.022
+    }
+  };
 
-  function ensureCtx() {
+  function ensureContext() {
     if (!ctx) {
-      ctx = new (window.AudioContext || window.webkitAudioContext)();
-      master = ctx.createGain();
-      master.gain.value = enabled ? 0.22 : 0;
-      master.connect(ctx.destination);
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (AC) ctx = new AC();
     }
-    if (ctx.state === 'suspended') ctx.resume();
+    if (ctx && ctx.state === 'suspended') {
+      ctx.resume().catch(() => {});
+    }
+    return ctx;
   }
 
-  function note(freq, type, dur, vol, detune = 0) {
-    if (!ctx || !enabled) return;
-    const now = ctx.currentTime;
-    const osc = ctx.createOscillator();
-    const g = ctx.createGain();
-    const filter = ctx.createBiquadFilter();
-    filter.type = 'lowpass';
-    filter.frequency.value = type === 'square' ? 1400 : 2200;
-
+  function playTone(freq, duration = 0.09, type = 'square', gainPeak = 0.06, delay = 0) {
+    if (!enabled) return;
+    const c = ensureContext();
+    if (!c) return;
+    const now = c.currentTime + delay;
+    const osc = c.createOscillator();
+    const gain = c.createGain();
     osc.type = type;
-    osc.frequency.value = freq;
-    osc.detune.value = detune;
-    g.gain.setValueAtTime(0.001, now);
-    g.gain.linearRampToValueAtTime(vol, now + 0.015);
-    g.gain.exponentialRampToValueAtTime(0.001, now + dur);
-
-    osc.connect(filter);
-    filter.connect(g);
-    g.connect(master);
+    osc.frequency.setValueAtTime(freq, now);
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.exponentialRampToValueAtTime(gainPeak, now + 0.012);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+    osc.connect(gain);
+    gain.connect(c.destination);
     osc.start(now);
-    osc.stop(now + dur + 0.02);
-  }
-
-  function tick() {
-    if (!enabled || !ctx) return;
-    const bar = Math.floor(step / 8) % 4;
-    const beat = step % 8;
-
-    // Warm pad on downbeat
-    if (beat === 0) {
-      CHORDS[bar].forEach((f, i) => note(f, 'triangle', 1.7, 0.055, i % 2 ? 4 : -4));
-    }
-    // Gentle bass pulse
-    if (beat % 2 === 0) {
-      note(BASS[bar], 'triangle', 0.36, 0.16);
-    }
-    // Soft arpeggio
-    const arpFreq = CHORDS[bar][beat % 4] * (beat >= 4 ? 2 : 1);
-    note(arpFreq, 'sine', 0.22, 0.055);
-    // Lead melody
-    const leadFreq = LEAD[step % LEAD.length];
-    if (leadFreq) note(leadFreq, 'square', 0.26, 0.032);
-
-    step++;
-  }
-
-  function startMusic() {
-    ensureCtx();
-    if (playing) return;
-    playing = true;
-    timer = setInterval(tick, 365); // ~82 BPM chill groove
-  }
-
-  function toggle() {
-    ensureCtx();
-    enabled = !enabled;
-    master.gain.value = enabled ? 0.22 : 0;
-    if (enabled) playClick();
-    return enabled;
+    osc.stop(now + duration + 0.02);
   }
 
   function playClick() {
-    ensureCtx();
-    note(920, 'square', 0.07, 0.14);
-    setTimeout(() => note(1320, 'square', 0.06, 0.09), 30);
+    playTone(520, 0.06, 'square', 0.06);
+    playTone(780, 0.07, 'square', 0.05, 0.045);
   }
 
   function playType() {
-    ensureCtx();
-    note(680 + Math.random() * 140, 'triangle', 0.04, 0.08);
+    playTone(420 + Math.random() * 140, 0.045, 'triangle', 0.05);
   }
 
   function playChime() {
-    ensureCtx();
-    note(659.25, 'square', 0.1, 0.1);
-    setTimeout(() => note(987.77, 'square', 0.16, 0.1), 70);
+    playTone(587.33, 0.08, 'triangle', 0.07, 0);
+    playTone(880.00, 0.14, 'triangle', 0.07, 0.07);
   }
 
-  return { startMusic, toggle, playClick, playType, playChime, isEnabled: () => enabled };
+  function playYourTurn() {
+    if (!enabled) return;
+    playTone(523.25, 0.11, 'triangle', 0.09, 0.00);
+    playTone(659.25, 0.11, 'triangle', 0.09, 0.10);
+    playTone(783.99, 0.12, 'triangle', 0.10, 0.20);
+    playTone(1046.50, 0.24, 'square', 0.06, 0.30);
+  }
+
+  function stopLoop() {
+    if (loopTimer) {
+      clearInterval(loopTimer);
+      loopTimer = null;
+    }
+  }
+
+  function startLoopForCurrentTrack() {
+    stopLoop();
+    if (!enabled || !musicStarted || !currentTrack) return;
+    const track = TRACKS[currentTrack] || TRACKS.menu;
+    step = 0;
+
+    const tick = () => {
+      if (!enabled || !musicStarted) return;
+      const freq = track.notes[step % track.notes.length];
+      playTone(freq, (track.tempoMs / 1000) * 0.85, track.type, track.gain);
+      step += 1;
+    };
+
+    tick();
+    loopTimer = setInterval(tick, track.tempoMs);
+  }
+
+  function setMusicTrack(trackName) {
+    if (!TRACKS[trackName]) return;
+    if (currentTrack === trackName && loopTimer) return;
+    currentTrack = trackName;
+    if (musicStarted && enabled) {
+      startLoopForCurrentTrack();
+    }
+  }
+
+  function startMusic() {
+    musicStarted = true;
+    ensureContext();
+    if (!currentTrack) currentTrack = 'menu';
+    if (enabled && !loopTimer) {
+      startLoopForCurrentTrack();
+    }
+  }
+
+  function toggle() {
+    enabled = !enabled;
+    if (!enabled) {
+      stopLoop();
+    } else {
+      ensureContext();
+      musicStarted = true;
+      startLoopForCurrentTrack();
+    }
+    return enabled;
+  }
+
+  return {
+    playClick,
+    playType,
+    playChime,
+    playYourTurn,
+    setMusicTrack,
+    startMusic,
+    toggle
+  };
 })();
