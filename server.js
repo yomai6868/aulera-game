@@ -123,12 +123,15 @@ function resolveAttack(code, g, attacker, target) {
 // decks: owned cards only, rarity limits, 32 at most
 function cleanDeck(socket, deck) {
   const count = {};
+  let used = 0;
   const clean = (Array.isArray(deck) ? deck : []).filter((id) => {
     const def = Object.hasOwn(CARD_DEFS, id) && CARD_DEFS[id];
     if (!def || !def.deckable || !shop.ownsCard(socket.data.token, id)) return false;
     count[id] = (count[id] || 0) + 1;
-    return count[id] <= def.maxCopies;
-  }).slice(0, 32);
+    if (count[id] > def.maxCopies || used + def.slots > 32) return false;
+    used += def.slots;
+    return true;
+  });
   return clean.length ? clean : Array(32).fill('pig');
 }
 

@@ -73,7 +73,7 @@ function playUnlock(vaultId, cardIds) {
   let i = 0, ready = false;
   const show = () => {
     const def = getCardDef(cardIds[i]), slot = box.querySelector('.unlock-card');
-    slot.innerHTML = `<div class="unlock-pop"><img src="${def.sprite}"><strong>${def.name}</strong><small>${def.rarity}</small></div>`;
+    slot.innerHTML = `<div class="unlock-pop cls-${def.cls}"><img class="card-img" src="${def.sprite}"><strong>${def.name}</strong><small>${def.rarity}</small></div>`;
     AudioEngine.playChime();
     ready = true;
   };

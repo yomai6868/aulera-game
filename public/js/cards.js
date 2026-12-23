@@ -38,6 +38,7 @@ harmonizer|HARMONIZER|sifter|S|6|7|7|circle|cross|
 singer|SINGER|sifter|S|5|4|0|square|none|Heals allies around it 1 HP at the end of your turn`;
   const RARITY = { C: 'COMMON', R: 'RARE', E: 'EPIC', L: 'LEGENDARY', T: 'CONJURED', S: 'SOUL' };
   const LIMIT = { COMMON: 32, RARE: 16, EPIC: 8, LEGENDARY: 2 };
+  const SLOTS = { COMMON: 1, RARE: 2, EPIC: 4, LEGENDARY: 16 };
   const DODGE = { rabbit: 0.25, vex: 0.5 };
   const CARDS = {};
   ROWS.split('\n').forEach(row => {
@@ -45,7 +46,7 @@ singer|SINGER|sifter|S|5|4|0|square|none|Heals allies around it 1 HP at the end 
     const rarity = RARITY[r];
     CARDS[id] = { id, name, cls, rarity, description, mp, ap, health: +hp, attack: +atk,
       cost: r === 'S' ? 0 : +cost, souls: r === 'S' ? +cost : 0, maxCopies: LIMIT[rarity] || 0,
-      deckable: !!LIMIT[rarity], missChance: id === 'cow' ? 0.5 : 0, dodge: DODGE[id] || 0 };
+      deckable: !!LIMIT[rarity], slots: SLOTS[rarity] || 1, missChance: id === 'cow' ? 0.5 : 0, dodge: DODGE[id] || 0 };
   });
 
   // can a piece at (ux,uy) reach (x,y) with this pattern? rook and bishop lines are blocked by cards

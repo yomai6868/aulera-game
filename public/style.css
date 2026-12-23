@@ -748,3 +748,27 @@ html, body {
 #soul-items { min-height: 0; flex: 1; }
 .soul-item { flex-shrink: 0; }
 @media (max-width: 800px) { .game-middle .board-viewport { margin-right: 140px; } }
+
+/* ==================== CLASS COLOURS ==================== */
+.cls-neutral { --cls: #22a34a; } .cls-monster { --cls: #7a4a24; } .cls-netherborn { --cls: #ea7317; }
+.cls-magic { --cls: #d946ef; } .cls-illwilled { --cls: #6b7280; } .cls-ender { --cls: #7c3aed; } .cls-sifter { --cls: #7dd3fc; }
+.bb-card .bb-card-front, .deck-catalog-top img.card-img, .unlock-pop img.card-img, .soul-item img.card-img { background: var(--cls, #22a34a); }
+.deck-stack .stack-layer { background-color: var(--cls, #22a34a); }
+.soul-item img.card-img { width: 48px; height: 48px; padding: 3px; }
+
+/* ==================== DECK STATS ==================== */
+.stat { display: inline-block; margin: 2px 3px 0 0; padding: 0 6px; border: 2px solid #000; color: #000; font-weight: 700; font-size: 0.75rem; }
+.stat.cost { background: #4ade80; } .stat.atk { background: #fde047; } .stat.hp { background: #f87171; }
+.stat.move { background: #60a5fa; } .stat.reach { background: #fb923c; } .stat.slots { background: #e2e8f0; }
+.stat.cls { background: var(--cls); color: #fff; text-transform: uppercase; }
+
+/* ==================== LOCKED CARDS ==================== */
+.card-art { position: relative; flex-shrink: 0; line-height: 0; }
+.deck-catalog-card.locked .deck-catalog-top { filter: grayscale(1) brightness(0.65); }
+.deck-catalog-card.locked .card-art::after { content: '🔒'; position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 2.6rem; line-height: 1; }
+
+/* ==================== HOVER GROW ==================== */
+button, .bb-card { transition: scale 0.2s ease-in-out, transform 0.1s, filter 0.2s; }
+button:not(:disabled):hover { scale: 1.08; }
+.board-tile .bb-card:hover, .game-hand .bb-card:hover { scale: 1.18; z-index: 20; }
+.card-mini-btn.add:disabled { background: #6b7280; cursor: not-allowed; }

@@ -108,6 +108,7 @@ function createCardElement(cardDef, { onClick, borderColor, hpOverride } = {}) {
     desc.textContent = cardDef.description;
     hoverName.appendChild(desc);
   }
+  el.classList.add(`cls-${cardDef.cls}`);
   el.append(hoverName, inner);
 
   el.addEventListener('click', (e) => {
@@ -119,10 +120,15 @@ function createCardElement(cardDef, { onClick, borderColor, hpOverride } = {}) {
   return el;
 }
 
+const deckSlots = () => deck.reduce((sum, id) => sum + getCardDef(id).slots, 0);
+
 // Deck Builder: NO flip cards, full detailed stats, stacked counts
 function renderDeck() {
-  document.getElementById('deck-count-text').textContent = `${deck.length}/${DECK_LIMIT}`;
-  document.getElementById('deck-slot-count').textContent = deck.length;
+  // drop whatever no longer fits (older decks were counted one slot per card)
+  let used = 0;
+  deck = deck.filter(id => (used += getCardDef(id).slots) <= DECK_LIMIT);
+  document.getElementById('deck-count-text').textContent = `${deckSlots()}/${DECK_LIMIT}`;
+  document.getElementById('deck-slot-count').textContent = deckSlots();
 
   const colGrid = document.getElementById('card-collection-grid');
   colGrid.innerHTML = '';
@@ -132,18 +138,18 @@ function renderDeck() {
     box.className = 'deck-catalog-card';
     box.innerHTML = `
       <div class="deck-catalog-top">
-        <img src="${card.sprite}" alt="${card.name}" />
+        <span class="card-art"><img class="card-img" src="${card.sprite}" alt="${card.name}" /></span>
         <div class="deck-catalog-stats">
           <div><strong>${card.name}</strong> (${card.rarity})</div>
-          <div>Class: ${card.cls === 'illwilled' ? 'Ill-willed' : card.cls}</div>
-          <div>Cost: ${card.cost} Emeralds</div>
-          <div>Attack: ${card.attack} | Health: ${card.health}</div>
-          <div>Move: ${PATTERNS[card.mp]}</div>
-          <div>Reach: ${PATTERNS[card.ap]}</div>
+          <span class="stat cls">${card.cls === 'illwilled' ? 'ill-willed' : card.cls}</span><span class="stat slots">${card.slots} SLOT${card.slots > 1 ? 'S' : ''}</span><br>
+          <span class="stat cost">COST ${card.cost}</span><span class="stat atk">ATK ${card.attack}</span><span class="stat hp">HP ${card.health}</span><br>
+          <span class="stat move">MOVE: ${PATTERNS[card.mp]}</span><span class="stat reach">REACH: ${PATTERNS[card.ap]}</span>
           ${card.description ? `<div class="card-desc">${card.description}</div>` : ''}
         </div>
       </div>
     `;
+    box.classList.add(`cls-${card.cls}`);
+    box.classList.toggle('locked', !ownsCard(card));
 
     const actions = document.createElement('div');
     actions.className = 'card-actions-row';
@@ -152,7 +158,7 @@ function renderDeck() {
     addBtn.className = 'card-mini-btn add';
     addBtn.textContent = '+ ADD';
     addBtn.addEventListener('click', () => {
-      if (deck.length < DECK_LIMIT && owned < card.maxCopies) {
+      if (deckSlots() + card.slots <= DECK_LIMIT && owned < card.maxCopies) {
         AudioEngine.playClick();
         deck.push(card.id);
         saveDeck();
@@ -191,7 +197,7 @@ function renderDeck() {
   counts.forEach((total, id) => {
     const def = getCardDef(id);
     const stack = document.createElement('div');
-    stack.className = 'deck-stack';
+    stack.className = `deck-stack cls-${def.cls}`;
     stack.title = `Click to remove one ${def.name}`;
 
     if (total >= 3) {

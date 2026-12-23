@@ -203,7 +203,7 @@ const AudioEngine = (() => {
     step = 0;
 
     const tick = () => {
-      if (!enabled || !musicStarted) return;
+      if (!enabled || !musicStarted || ensureContext()?.state !== 'running') return;
       if (currentTrack === 'game') {
         mallStep(step);
         step += 1;

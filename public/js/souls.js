@@ -36,10 +36,10 @@ function renderSoulShop() {
   });
   CARD_CATALOG.filter(c => c.souls).forEach(card => {
     const btn = document.createElement('button');
-    btn.className = 'soul-item';
+    btn.className = `soul-item cls-${card.cls}`;
     btn.disabled = !myTurn || souls < card.souls;
     btn.title = card.description;
-    btn.innerHTML = `<img src="${card.sprite}"><strong>${card.name}</strong><small>${card.health} HP, ${card.attack} ATK card</small>
+    btn.innerHTML = `<img class="card-img" src="${card.sprite}"><strong>${card.name}</strong><small>${card.health} HP, ${card.attack} ATK card</small>
       <span><img src="${ICONS.soul}">${card.souls}</span>`;
     btn.onclick = () => Network.send('buy-card', card.id, res => res.ok && AudioEngine.playChime());
     list.appendChild(btn);
