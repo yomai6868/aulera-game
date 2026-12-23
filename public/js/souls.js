@@ -58,12 +58,6 @@ function giveItem(unit) {
   return true;
 }
 
-// a soul drifting up out of a fallen card
-function floatSoul(rect) {
-  const el = addOverlay(rect, 'fx-overlay soul-drop', 1200);
-  el.style.backgroundImage = `url(${ICONS.soul})`;
-}
-
 document.getElementById('hud-soul-icon').src = ICONS.soul;
 const soulPanel = document.getElementById('soul-shop');
 for (let i = 0; i < 12; i++) {
@@ -99,6 +93,8 @@ Network.on('room-info', ({ ownerId, quota }) => {
 Network.on('match-started', () => {
   buyingItem = null;
   document.getElementById('game-chat-messages').innerHTML = '';
+  document.getElementById('game-chat-emoji-tray').classList.add('hidden');
+  document.getElementById('game-chat-gif-tray').classList.add('hidden');
   soulPanel.classList.add('hidden');
   renderSoulShop();
 });

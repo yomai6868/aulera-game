@@ -2,7 +2,7 @@
    BLOCKBOARD 3D OVERRIDE — Core Three.js Scene, Camera, Skybox & Combat FX
    Zero-dependency damped orbit/pan/zoom camera, bird's-eye reset, raycasting,
    day/crimson/night skybox + stars + cyan moon, wind particles, screen shake,
-   and cubic voxel debris shatter on death.
+   plus a 3D death pulse and floating souls anchored to board tiles.
    ========================================================================== */
 (function (global) {
   'use strict';
@@ -152,9 +152,10 @@
     // Containers
     var boardGroup = new THREE.Group();
     var unitsGroup = new THREE.Group();
-    var debrisGroup = new THREE.Group();
+    var deathFxGroup = new THREE.Group();
+    var soulFxGroup = new THREE.Group();
     var vaultStageGroup = new THREE.Group();
-    scene.add(boardGroup, unitsGroup, debrisGroup, vaultStageGroup);
+    scene.add(boardGroup, unitsGroup, deathFxGroup, soulFxGroup, vaultStageGroup);
 
     // Camera state (damped spherical orbit + pan target)
     var camState = {
@@ -180,7 +181,8 @@
     var boardRef = null;
     var units = {};      // id -> { id, model, gx, gz, anim }
     var activeVault = null;
-    var debris = [];
+    var deathBursts = [];
+    var souls = [];
     var mode = 'board';  // 'board' | 'vault'
     var skyMode = opts.skyMode || 'day';
     var autoCycle = false;
@@ -339,34 +341,95 @@
       }
     }
 
-    function spawnDebris(x, y, z, colorHex, count) {
-      var n = count || 18;
-      var g = new THREE.BoxGeometry(0.14, 0.14, 0.14);
-      for (var i = 0; i < n; i++) {
-        var m = new THREE.MeshBasicMaterial({ color: i % 3 === 0 ? 0xffffff : colorHex });
-        var cube = new THREE.Mesh(g, m);
-        cube.position.set(x + (Math.random() - 0.5) * 0.4, y + 0.35 + Math.random() * 0.4, z + (Math.random() - 0.5) * 0.4);
-        debrisGroup.add(cube);
-        debris.push({
-          mesh: cube,
-          vx: (Math.random() - 0.5) * 5.2,
-          vy: 2.2 + Math.random() * 4.4,
-          vz: (Math.random() - 0.5) * 5.2,
-          rx: (Math.random() - 0.5) * 9,
-          ry: (Math.random() - 0.5) * 9,
-          life: 0.65 + Math.random() * 0.35
-        });
-      }
+    // A compact 3D pulse replaces the old 2D card-tearing / voxel-shatter effect.
+    function spawnDeathBurst(x, z) {
+      var root = new THREE.Group();
+      root.position.set(x, 0.04, z);
+
+      var ring = new THREE.Mesh(
+        new THREE.TorusGeometry(0.20, 0.035, 5, 16),
+        new THREE.MeshBasicMaterial({ color: 0x8cecff, transparent: true, opacity: 0.9, depthWrite: false })
+      );
+      ring.rotation.x = Math.PI / 2;
+      root.add(ring);
+
+      var flash = new THREE.Mesh(
+        new THREE.IcosahedronGeometry(0.18, 1),
+        new THREE.MeshBasicMaterial({ color: 0x59dfff, wireframe: true, transparent: true, opacity: 0.72, depthWrite: false })
+      );
+      flash.position.y = 0.40;
+      root.add(flash);
+      deathFxGroup.add(root);
+      deathBursts.push({ root: root, ring: ring, flash: flash, age: 0, duration: 0.44 });
     }
 
-    function removeUnit(id, shatter) {
+    // Souls use the authoritative board tile coordinates from the server, not DOM rectangles.
+    function spawnSoul(gx, gz) {
+      if (gx === undefined || gz === undefined) return null;
+      var world = boardRef
+        ? boardRef.tileToWorld(Number(gx), Number(gz))
+        : { x: Number(gx) || 0, z: Number(gz) || 0 };
+      var root = new THREE.Group();
+      root.position.set(world.x, 0.42, world.z);
+
+      var coreMat = new THREE.MeshStandardMaterial({
+        color: 0x8ff5ff, emissive: 0x00aeea, emissiveIntensity: 1.35,
+        roughness: 0.24, metalness: 0.12, transparent: true, opacity: 1
+      });
+      var core = new THREE.Mesh(new THREE.IcosahedronGeometry(0.15, 1), coreMat);
+      core.castShadow = true;
+      root.add(core);
+
+      var auraMat = new THREE.MeshBasicMaterial({
+        color: 0x35cfff, transparent: true, opacity: 0.26, side: THREE.DoubleSide, depthWrite: false
+      });
+      var aura = new THREE.Mesh(new THREE.SphereGeometry(0.27, 10, 8), auraMat);
+      root.add(aura);
+
+      var tailMat = new THREE.MeshBasicMaterial({
+        color: 0x49cfff, transparent: true, opacity: 0.74, depthWrite: false
+      });
+      var tail = new THREE.Mesh(new THREE.ConeGeometry(0.115, 0.28, 7), tailMat);
+      tail.position.y = -0.20;
+      tail.rotation.x = Math.PI;
+      root.add(tail);
+
+      var ringMat = new THREE.MeshBasicMaterial({
+        color: 0xc2fbff, transparent: true, opacity: 0.72, depthWrite: false
+      });
+      var ring = new THREE.Mesh(new THREE.TorusGeometry(0.22, 0.018, 5, 16), ringMat);
+      ring.rotation.x = Math.PI / 2.5;
+      root.add(ring);
+
+      var light = new THREE.PointLight(0x48dfff, 0.85, 2.2);
+      light.position.y = 0.08;
+      root.add(light);
+
+      soulFxGroup.add(root);
+      souls.push({
+        root: root, core: core, aura: aura, tail: tail, ring: ring, light: light,
+        coreMat: coreMat, auraMat: auraMat, tailMat: tailMat, ringMat: ringMat,
+        age: 0, duration: 1.55, baseY: 0.42, phase: Math.random() * Math.PI * 2
+      });
+      return root;
+    }
+
+    function disposeFx(root) {
+      root.traverse(function (child) {
+        if (child.geometry) child.geometry.dispose();
+        if (child.material) {
+          if (Array.isArray(child.material)) child.material.forEach(function (mat) { mat.dispose(); });
+          else child.material.dispose();
+        }
+      });
+    }
+
+    function removeUnit(id, deathEffect) {
       var u = units[id];
       if (!u) return;
-      if (shatter) {
-        var p = u.model.root.position;
-        spawnDebris(p.x, 0.1, p.z, u.model.primaryColor, 20);
-        addScreenShake(0.28);
-        if (global.BlockboardAudio3D) global.BlockboardAudio3D.playShatter();
+      if (deathEffect) {
+        spawnDeathBurst(u.model.root.position.x, u.model.root.position.z);
+        addScreenShake(0.07);
       }
       unitsGroup.remove(u.model.root);
       delete units[id];
@@ -635,26 +698,46 @@
         global.BlockboardVaults3D.updateVault(activeVault, elapsed, dt);
       }
 
-      // Update shattering voxel debris
-      for (var di = debris.length - 1; di >= 0; di--) {
-        var d = debris[di];
-        d.life -= dt;
-        d.vy -= 14.0 * dt;
-        d.mesh.position.x += d.vx * dt;
-        d.mesh.position.y += d.vy * dt;
-        d.mesh.position.z += d.vz * dt;
-        if (d.mesh.position.y < 0.07) {
-          d.mesh.position.y = 0.07;
-          d.vy *= -0.32;
-          d.vx *= 0.65;
-          d.vz *= 0.65;
+      // Update the non-fragmenting 3D death pulse.
+      for (var di = deathBursts.length - 1; di >= 0; di--) {
+        var burst = deathBursts[di];
+        burst.age += dt;
+        var bp = Math.min(1, burst.age / burst.duration);
+        var pulseScale = 0.75 + bp * 2.1;
+        burst.root.scale.set(pulseScale, pulseScale, pulseScale);
+        burst.root.position.y = 0.04 + bp * 0.12;
+        burst.ring.material.opacity = 0.9 * (1 - bp);
+        burst.flash.material.opacity = 0.72 * (1 - bp);
+        if (bp >= 1) {
+          deathFxGroup.remove(burst.root);
+          disposeFx(burst.root);
+          deathBursts.splice(di, 1);
         }
-        d.mesh.rotation.x += d.rx * dt;
-        d.mesh.rotation.y += d.ry * dt;
-        if (d.life <= 0) {
-          debrisGroup.remove(d.mesh);
-          d.mesh.material.dispose();
-          debris.splice(di, 1);
+      }
+
+      // Souls rise in world space from the exact tile where the unit fell.
+      for (var si = souls.length - 1; si >= 0; si--) {
+        var soul = souls[si];
+        soul.age += dt;
+        var sp = Math.min(1, soul.age / soul.duration);
+        var fade = sp < 0.66 ? 1 : Math.max(0, 1 - (sp - 0.66) / 0.34);
+        soul.root.position.y = soul.baseY + sp * 1.05 + Math.sin(elapsed * 4.8 + soul.phase) * 0.055;
+        soul.root.rotation.y += dt * 1.9;
+        soul.core.rotation.x += dt * 0.9;
+        soul.aura.rotation.z -= dt * 0.55;
+        soul.ring.rotation.z += dt * 1.2;
+        var breathe = 1 + Math.sin(elapsed * 6 + soul.phase) * 0.08;
+        soul.core.scale.setScalar(breathe);
+        soul.aura.scale.setScalar(0.92 + sp * 0.28);
+        soul.coreMat.opacity = fade;
+        soul.auraMat.opacity = 0.26 * fade;
+        soul.tailMat.opacity = 0.74 * fade;
+        soul.ringMat.opacity = 0.72 * fade;
+        soul.light.intensity = 0.85 * fade;
+        if (sp >= 1) {
+          soulFxGroup.remove(soul.root);
+          disposeFx(soul.root);
+          souls.splice(si, 1);
         }
       }
 
@@ -687,6 +770,7 @@
       removeUnit: removeUnit,
       clearUnits: clearUnits,
       getUnits: function () { return units; },
+      spawnSoul: spawnSoul,
       showVault: showVault,
       openActiveVault: openActiveVault,
       revealNextVaultCard: revealNextVaultCard,

@@ -372,7 +372,7 @@ html, body {
 .room-code-display .label { font-size: 1rem; color: #c4b5fd; }
 .room-code-display .code  { font-size: 2.2rem; font-weight: 700; letter-spacing: 6px; color: #7dd3fc; }
 
-.room-layout { width: min(1100px, 96vw); height: min(600px, 78vh); display: grid; grid-template-columns: 270px 1fr; gap: 16px; }
+.room-layout { width: min(1160px, 98vw); height: min(600px, 78vh); display: grid; grid-template-columns: 250px 1fr; gap: 16px; }
 .panel-box { background: #2e1a47; border: 8px solid #000000; padding: 14px; }
 .panel-title { font-size: 1.2rem; margin-bottom: 12px; text-shadow: 3px 3px 0 #000; }
 
@@ -392,14 +392,16 @@ html, body {
 .room-right { display: flex; flex-direction: column; gap: 14px; min-height: 0; }
 .chat-box { flex: 1; display: flex; flex-direction: column; min-height: 0; position: relative; }
 .chat-messages { flex: 1; overflow-y: auto; background: #1a1129; border: 5px solid #000; padding: 10px; display: flex; flex-direction: column; gap: 8px; margin-bottom: 10px; user-select: text; }
-.chat-msg { display: flex; align-items: flex-start; gap: 8px; font-size: 0.9rem; line-height: 1.3; }
+.chat-msg { display: flex; align-items: flex-start; gap: 8px; font-size: 0.9rem; line-height: 1.35; text-transform: none; }
+.chat-message-body { min-width: 0; overflow-wrap: anywhere; font-family: Arial, "Segoe UI Emoji", sans-serif; font-size: 14px; }
+.chat-content { display: inline; white-space: pre-wrap; overflow-wrap: anywhere; text-transform: none; font-family: Arial, "Segoe UI Emoji", sans-serif; font-size: 14px; letter-spacing: 0; }
 .chat-msg img.avatar { width: 32px; height: 32px; flex-shrink: 0; border: 2px solid #000; }
 .chat-msg .msg-name { color: #7dd3fc; margin-right: 6px; }
-.chat-msg img.chat-media { max-width: 160px; max-height: 120px; border: 4px solid #000; margin-top: 4px; display: block; }
+.chat-msg img.chat-media { max-width: min(190px, 100%); max-height: 140px; object-fit: contain; border: 4px solid #000; margin-top: 5px; display: block; }
 .system-msg { font-size: 0.85rem; color: #fde047; }
 
 .chat-input-row { display: flex; gap: 8px; align-items: center; }
-.chat-input-row input[type="text"] { flex: 1; min-width: 0; font-family: inherit; font-size: 0.95rem; padding: 10px; background: #1a1129; color: #fff; border: 5px solid #000; outline: none; }
+.chat-input-row input[type="text"] { flex: 1; min-width: 0; font-family: Arial, "Segoe UI Emoji", sans-serif; font-size: 0.95rem; text-transform: none; font-variant: normal; padding: 10px; background: #1a1129; color: #fff; border: 5px solid #000; outline: none; }
 .chat-tool-btn { font-family: inherit; font-size: 0.9rem; background: #5b21b6; color: #fff; border: 5px solid #000; padding: 9px 10px; cursor: pointer; }
 
 .popup-tray { position: absolute; bottom: 72px; left: 14px; right: 14px; background: #1f172e; border: 6px solid #000; padding: 10px; z-index: 10; }
@@ -638,14 +640,6 @@ html, body {
 @keyframes hit-fade { from { opacity: 0.75; } to { opacity: 0; } }
 
 .fx-overlay { position: fixed; z-index: 400; pointer-events: none; }
-.shred-piece.bb-card { position: absolute; inset: 0; width: 100%; height: 100%; animation: shred 0.8s ease-in forwards; }
-.shred-piece .bb-card-inner { border-width: 4px; }
-.shred-piece .front-badge { font-size: 0.55rem; padding: 1px 2px; }
-.shred-piece .front-badge img { width: 9px; height: 9px; }
-@keyframes shred {
-  15% { transform: translate(calc(var(--dx) * 0.2), 0); }
-  100% { transform: translate(var(--dx), var(--dy)) rotate(var(--rot)); opacity: 0; }
-}
 .miss-text {
   display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 1.2rem; color: #fff;
   text-shadow: -2px -2px 0 #000, 2px -2px 0 #000, -2px 2px 0 #000, 2px 2px 0 #000;
@@ -718,9 +712,18 @@ html, body {
 .game-middle { flex: 1; width: 100%; min-height: 0; display: flex; gap: 10px; padding: 0 10px; position: relative; z-index: 1; }
 .game-middle .board-viewport { width: auto; min-width: 0; }
 .side-panel { width: 240px; flex-shrink: 0; min-height: 0; display: flex; flex-direction: column; gap: 8px; background: #1f172e; border: 6px solid #000; padding: 8px; }
+#game-screen .game-middle > .side-panel:first-child { width: 300px; position: relative; }
+#game-screen #soul-shop { width: 230px; }
 #game-chat-messages { flex: 1; min-height: 0; overflow-y: auto; }
-.game-chat-row { display: flex; gap: 6px; }
-.game-chat-row input { flex: 1; min-width: 0; font-family: inherit; background: #120b1f; color: #fff; border: 4px solid #000; padding: 6px; }
+.game-chat-row { display: flex; gap: 5px; align-items: center; }
+.game-chat-row input { flex: 1; width: 0; min-width: 0; font-family: Arial, "Segoe UI Emoji", sans-serif; font-size: 14px; text-transform: none; font-variant: normal; background: #120b1f; color: #fff; border: 4px solid #000; padding: 8px 6px; }
+.game-chat-row .chat-tool-btn { padding: 6px 7px; font-size: 0.82rem; flex-shrink: 0; }
+.game-chat-row .send-btn { width: auto; min-width: 34px; padding: 6px 8px; margin: 0; font-size: 0.9rem; }
+.game-chat-popup { bottom: 58px; left: 8px; right: 8px; max-height: 210px; overflow-y: auto; }
+.game-chat-popup #game-gif-search-input { width: 100%; font-family: Arial, "Segoe UI Emoji", sans-serif; font-size: 0.85rem; text-transform: none; padding: 6px 8px; margin-bottom: 8px; background: #120b1f; color: #fff; border: 4px solid #000; }
+.game-chat-popup .gif-item { width: 58px; height: 58px; object-fit: cover; }
+#game-chat-emoji-tray { display: flex; flex-wrap: wrap; gap: 5px; }
+#game-chat-emoji-tray .emoji-btn { font-size: 1.1rem; padding: 3px 5px; }
 #soul-shop { position: relative; overflow: hidden; background: linear-gradient(#0b1026, #06324a); }
 #soul-shop.hidden { display: none; }
 #soul-shop > :not(.rising-soul) { position: relative; z-index: 1; }
@@ -738,12 +741,19 @@ html, body {
 .soul-shop-btn { background: #0e7490; }
 .card-item { position: absolute; top: -6px; right: -6px; width: 22px; height: 25px; z-index: 5; pointer-events: none; }
 .chip-souls { font-size: 0.7rem; color: #67e8f9; }
-.soul-drop { background: center / 45% no-repeat; animation: soul-drop 1.2s ease-out forwards; }
-@keyframes soul-drop { 100% { transform: translateY(-90px); opacity: 0; } }
-@media (max-width: 800px) { .side-panel { width: 130px; } }
+@media (max-width: 1000px) { #game-screen .game-middle > .side-panel:first-child { width: 220px; } #game-screen #soul-shop { width: 190px; } }
+@media (max-width: 800px) {
+  .side-panel { width: 130px; }
+  #game-screen .game-middle > .side-panel:first-child { width: 180px; }
+  #game-screen #soul-shop { width: 130px; }
+  .game-chat-row { display: grid; grid-template-columns: auto auto minmax(0, 1fr); }
+  .game-chat-row input { grid-column: 1 / 3; grid-row: 2; width: 100%; font-size: 12px; }
+  .game-chat-row .send-btn { grid-column: 3; grid-row: 2; }
+  .game-chat-row .chat-tool-btn { padding: 5px; }
+}
 
 /* the board stays centred: space for the soul shop is always reserved, and the shop floats in it */
-.game-middle .board-viewport { margin-right: 250px; }
+.game-middle .board-viewport { margin-right: 240px; }
 #soul-shop { position: absolute; top: 0; bottom: 0; right: 10px; }
 #soul-items { min-height: 0; flex: 1; }
 .soul-item { flex-shrink: 0; }
@@ -819,3 +829,10 @@ button:not(:disabled):hover { scale: 1.08; }
 .entry-stats { display: flex; gap: 6px; margin-right: auto; }
 .entry-stats .num-icon { width: 40px; height: 40px; font-size: 1.1rem; }
 .card-actions-row .card-mini-btn { flex: 0 0 46px; width: 46px; height: 46px; padding: 0; font-size: 2rem; line-height: 1; }
+
+/* Chat is conversational text: preserve lowercase, punctuation and emoji glyphs. */
+#chat-input, #game-chat-input, #gif-search-input, #game-gif-search-input,
+#chat-messages, #game-chat-messages, .chat-msg, .chat-msg .msg-name {
+  text-transform: none;
+  font-variant: normal;
+}

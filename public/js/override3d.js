@@ -635,7 +635,7 @@
       };
     }
 
-    // Wrap global playCombat so hits/deaths trigger 3D lunge/hurt-flash/shatter
+    // Wrap global playCombat so hits/deaths trigger 3D lunge, hurt-flash, and soul effects
     if (!state.wrappedCombat && typeof global.playCombat === 'function') {
       var origCombat = global.playCombat;
       state.wrappedCombat = true;
@@ -650,6 +650,7 @@
                 if (global.BlockboardAudio3D) global.BlockboardAudio3D.playHit();
               }
             } else if (payload.type === 'death' && payload.uid) {
+              state.engine.spawnSoul(payload.x, payload.y);
               state.engine.removeUnit(String(payload.uid), true);
               delete state.domUnits[String(payload.uid)];
             }

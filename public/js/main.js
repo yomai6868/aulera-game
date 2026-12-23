@@ -1,7 +1,7 @@
 // =========================================================================
 // BLOCKBOARD UI, STACKED DECK BUILDER, TURN-BASED BOARD & BOTS
 // =========================================================================
-const EMOJIS = ['😀','😂','😍','😎','🤔','😭','🔥','✨','👍','🎮','🐱','🐶','💜','⭐'];
+const EMOJIS = ['😀','😂','😊','🥹','😍','😎','🤔','😭','💀','🥳','🙌','👏','👀','👍','👎','❤️','💜','🔥','✨','⭐','🎮','🐱','🐶','🐸','🦊','👻'];
 const DECK_LIMIT = 32;
 const ownsCard = c => c.cls === 'neutral' || (typeof account !== 'undefined' && account.cards.includes(c.id));
 const PATTERNS = { cross: 'Rhombus', cross2: 'Large rhombus', rook: 'Infinite rhombus', circle: 'Circular', square: 'Square',
@@ -258,41 +258,17 @@ function addOverlay(rect, className, ms) {
   return el;
 }
 
-function shredCard(card) {
-  const overlay = addOverlay(card.getBoundingClientRect(), 'fx-overlay', 800);
-  const STRIPS = 6;
-  const jag = [0, 4, -3, 5, -4, 0]; // uneven tear line
-  const edge = (i, row) => (i === 0 || i === STRIPS) ? i * 100 / STRIPS : i * 100 / STRIPS + (row % 2 ? -jag[row] : jag[row]);
-  for (let i = 0; i < STRIPS; i++) {
-    const piece = card.cloneNode(true);
-    piece.classList.remove('flipped', 'selected', 'hit');
-    piece.querySelector('.bb-card-hover-name').remove();
-    piece.classList.add('shred-piece');
-    const left = jag.map((_, r) => `${edge(i, r)}% ${r * 20}%`);
-    const right = jag.map((_, r) => `${edge(i + 1, r)}% ${r * 20}%`).reverse();
-    piece.style.clipPath = `polygon(${left.concat(right).join(',')})`;
-    piece.style.setProperty('--dx', `${(i - 2.5) * 16}px`);
-    piece.style.setProperty('--dy', `${i % 2 ? 55 : 30}px`);
-    piece.style.setProperty('--rot', `${(i - 2.5) * 14}deg`);
-    overlay.appendChild(piece);
-  }
-}
-
-function playCombat({ type, uid, x, y, fx }) {
-  const board = document.getElementById('game-board');
-  if (type === 'hit') AudioEngine.playAttack();
-  else if (type === 'death') AudioEngine.playKill();
-  else AudioEngine.playMiss();
+function playCombat({ type, uid, x, y }) {
+  // The board is rendered as living 3D models now; death visuals and souls are
+  // handled by the 3D scene using the authoritative tile coordinates.
   if (type === 'hit') {
+    AudioEngine.playAttack();
     hitTimes.set(uid, Date.now());
   } else if (type === 'death') {
-    const card = board.querySelector(`[data-uid="${uid}"]`);
-    if (card) {
-      shredCard(card);
-      playSkinFx(fx, card.getBoundingClientRect());
-      floatSoul(card.getBoundingClientRect());
-    }
+    AudioEngine.playKill();
   } else {
+    AudioEngine.playMiss();
+    const board = document.getElementById('game-board');
     const tile = board.querySelector(`[data-key="${x},${y}"]`);
     if (tile) addOverlay(tile.getBoundingClientRect(), 'fx-overlay miss-text', 900).textContent = 'MISS';
   }
@@ -543,17 +519,24 @@ function addChatRow(box, msg) {
   const avatar = document.createElement('img');
   avatar.className = 'avatar';
   avatar.src = SKINS[msg.skin] || SKINS.cat;
+  avatar.alt = '';
   const body = document.createElement('div');
+  body.className = 'chat-message-body';
   const nameSpan = document.createElement('span');
   nameSpan.className = 'msg-name';
-  nameSpan.textContent = msg.name + ':';
+  nameSpan.textContent = `${msg.name}:`;
   body.appendChild(nameSpan);
   if (msg.type === 'text') {
-    body.appendChild(document.createTextNode(msg.content));
+    const content = document.createElement('span');
+    content.className = 'chat-content';
+    content.textContent = msg.content; // Keep the sender's original upper/lower case.
+    body.appendChild(content);
   } else {
     const media = document.createElement('img');
     media.className = 'chat-media';
     media.src = msg.content;
+    media.alt = msg.type === 'gif' ? 'Chat GIF' : 'Chat image';
+    media.loading = 'lazy';
     body.appendChild(media);
   }
   row.append(avatar, body);
@@ -570,19 +553,22 @@ function appendSystemMessage(text) {
   box.scrollTop = box.scrollHeight;
 }
 
-function renderGifs(query = '') {
-  const grid = document.getElementById('gif-results');
+function renderGifs(query = '', gridId = 'gif-results', trayId = 'gif-tray') {
+  const grid = document.getElementById(gridId);
+  if (!grid) return;
   grid.innerHTML = '';
   const q = query.trim().toLowerCase();
   GIF_CATALOG.filter(g => !q || g.tag.includes(q) || g.label.toLowerCase().includes(q)).forEach(g => {
     const img = document.createElement('img');
     img.className = 'gif-item';
     img.src = g.url;
+    img.alt = g.label + ' GIF';
     img.title = g.label;
+    img.loading = 'lazy';
     img.addEventListener('click', () => {
       AudioEngine.playClick();
       Network.sendChat('gif', g.url);
-      document.getElementById('gif-tray').classList.add('hidden');
+      document.getElementById(trayId).classList.add('hidden');
     });
     grid.appendChild(img);
   });
@@ -598,19 +584,27 @@ document.querySelectorAll('[data-skin-img]').forEach(img => {
   img.src = SKINS[img.dataset.skinImg];
 });
 
-const emojiTray = document.getElementById('emoji-tray');
-EMOJIS.forEach(e => {
-  const b = document.createElement('button');
-  b.className = 'emoji-btn';
-  b.textContent = e;
-  b.addEventListener('click', () => {
-    AudioEngine.playType();
-    const inp = document.getElementById('chat-input');
-    inp.value += e;
-    inp.focus();
+function populateEmojiTray(trayId, inputId) {
+  const tray = document.getElementById(trayId);
+  if (!tray) return;
+  EMOJIS.forEach(emoji => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'emoji-btn';
+    button.textContent = emoji;
+    button.addEventListener('click', () => {
+      AudioEngine.playType();
+      const input = document.getElementById(inputId);
+      input.value += emoji;
+      input.focus();
+    });
+    tray.appendChild(button);
   });
-  emojiTray.appendChild(b);
-});
+}
+
+const emojiTray = document.getElementById('emoji-tray');
+populateEmojiTray('emoji-tray', 'chat-input');
+populateEmojiTray('game-chat-emoji-tray', 'game-chat-input');
 
 // Room skin picker (only the room owner can click it)
 const skinPicker = document.getElementById('room-skin-picker');
@@ -681,7 +675,7 @@ Network.onGameUpdated((snap) => {
   renderGameBoard();
   renderGameHand();
 });
-Network.onCombat(playCombat);
+Network.onCombat((payload) => window.playCombat(payload));
 Network.onTurnTimer((data) => {
   if (gameState && data && data.turnNumber === gameState.turnNumber) {
     gameState.timeLeft = data.timeLeft;
@@ -852,6 +846,21 @@ document.getElementById('btn-gif').addEventListener('click', () => {
 });
 document.getElementById('gif-search-input').addEventListener('input', (e) => renderGifs(e.target.value));
 
+document.getElementById('btn-game-chat-emoji').addEventListener('click', () => {
+  AudioEngine.playClick();
+  document.getElementById('game-chat-gif-tray').classList.add('hidden');
+  document.getElementById('game-chat-emoji-tray').classList.toggle('hidden');
+});
+document.getElementById('btn-game-chat-gif').addEventListener('click', () => {
+  AudioEngine.playClick();
+  document.getElementById('game-chat-emoji-tray').classList.add('hidden');
+  document.getElementById('game-chat-gif-tray').classList.toggle('hidden');
+});
+document.getElementById('game-gif-search-input').addEventListener('input', (e) => {
+  renderGifs(e.target.value, 'game-gif-results', 'game-chat-gif-tray');
+});
+renderGifs('', 'game-gif-results', 'game-chat-gif-tray');
+
 document.getElementById('chat-image-input').addEventListener('change', (e) => {
   const file = e.target.files[0];
   if (!file) return;
@@ -882,6 +891,10 @@ document.getElementById('btn-leave-yes').addEventListener('click', () => {
   hideTurnBanner();
   currentRoomCode = null;
   gameState = null;
+  myHand = [];
+  lastTurnId = null;
+  selectedHandIndex = null;
+  selectedUnitUid = null;
   myReady = false;
   syncReadyUI();
   AudioEngine.setMusicTrack('menu');

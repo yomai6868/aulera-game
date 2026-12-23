@@ -453,23 +453,35 @@ function leaveCurrentRoom(socket) {
   const room = rooms.get(code);
   const player = room.players.get(socket.id);
   const g = room.game;
-  if (g && !g.over && g.turnOrder.includes(socket.id)) {
+  const forfeitedMatch = Boolean(g && !g.over && g.turnOrder.includes(socket.id));
+
+  // Detach first so the forfeiting socket cannot receive the final game snapshot
+  // and accidentally restore stale match state in its client.
+  room.players.delete(socket.id);
+  socket.leave(code);
+  socket.data.roomCode = null;
+
+  if (forfeitedMatch) {
+    // Leaving an active match is an immediate forfeit. In a duel the opponent
+    // wins; in a larger match the leaver is eliminated and cannot rejoin it.
     shop.settle(io, socket.id, false, g.stake);
     const wasTurn = g.turnOrder[g.turnIndex] === socket.id;
     const currentId = g.turnOrder[g.turnIndex];
     g.turnOrder = g.turnOrder.filter(id => id !== socket.id);
     g.units.forEach((u) => { if (u.ownerId === socket.id) g.units.delete(u.uid); });
-    g.turnIndex = wasTurn ? g.turnIndex % g.turnOrder.length : g.turnOrder.indexOf(currentId);
-    if (g.turnOrder.length === 1) endMatch(code, g.turnOrder[0]);
-    else if (g.turnOrder.length) {
+
+    if (g.turnOrder.length === 1) {
+      g.turnIndex = 0;
+      endMatch(code, g.turnOrder[0]);
+    } else if (g.turnOrder.length > 1) {
+      g.turnIndex = wasTurn ? (g.turnIndex % g.turnOrder.length) : Math.max(0, g.turnOrder.indexOf(currentId));
       if (wasTurn) { startTurnTimer(code); scheduleBotTurnIfNeeded(code); }
       io.to(code).emit('game-updated', getGameSnapshot(room));
+    } else {
+      clearRoomTimer(code);
+      room.game = null;
     }
   }
-  room.players.delete(socket.id);
-  socket.leave(code);
-  socket.data.roomCode = null;
-
   const humansLeft = Array.from(room.players.values()).filter(p => !p.isBot);
   if (humansLeft.length === 0) {
     clearRoomTimer(code);
@@ -482,7 +494,9 @@ function leaveCurrentRoom(socket) {
     }
     io.to(code).emit('players-updated', getPlayers(code));
     if (player) {
-      io.to(code).emit('system-message', `${player.name} left the room.`);
+      io.to(code).emit('system-message', forfeitedMatch
+        ? `${player.name} forfeited the match and left the room.`
+        : `${player.name} left the room.`);
     }
   }
 }
@@ -536,6 +550,10 @@ io.on('connection', (socket) => {
       return;
     }
     const room = rooms.get(cleanCode);
+    if (room.game) {
+      if (ack) ack({ ok: false, error: 'MATCH IN PROGRESS - JOIN AFTER IT ENDS' });
+      return;
+    }
     if (room.players.size >= 4) {
       if (ack) ack({ ok: false, error: 'ROOM IS FULL (MAX 4)' });
       return;

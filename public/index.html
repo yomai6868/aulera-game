@@ -179,9 +179,16 @@
     <aside class="side-panel">
       <h2 class="panel-title">CHAT</h2>
       <div id="game-chat-messages" class="chat-messages"></div>
+      <div id="game-chat-emoji-tray" class="popup-tray game-chat-popup hidden"></div>
+      <div id="game-chat-gif-tray" class="popup-tray game-chat-popup hidden">
+        <input id="game-gif-search-input" type="text" placeholder="Search GIFs..." />
+        <div id="game-gif-results" class="gif-grid"></div>
+      </div>
       <div class="game-chat-row">
-        <input id="game-chat-input" type="text" maxlength="240" placeholder="SAY..." />
-        <button id="btn-game-chat-send" class="small-pixel-btn send-btn">&gt;</button>
+        <button id="btn-game-chat-emoji" class="chat-tool-btn" type="button" title="Emojis" aria-label="Open emojis">😊</button>
+        <button id="btn-game-chat-gif" class="chat-tool-btn" type="button" title="GIFs">GIF</button>
+        <input id="game-chat-input" type="text" maxlength="240" placeholder="Say something..." autocomplete="off" />
+        <button id="btn-game-chat-send" class="small-pixel-btn send-btn" aria-label="Send message">&gt;</button>
       </div>
     </aside>
     <div class="board-viewport">
