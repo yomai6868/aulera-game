@@ -156,6 +156,12 @@ function createCardElement(cardDef, { onClick, borderColor, hpOverride } = {}) {
 
   el.addEventListener('click', (e) => {
     e.stopPropagation();
+    // A pointer drag rotates the card; it must not also flip it on release.
+    if (el.__bbSuppressFlipClick) {
+      el.__bbSuppressFlipClick = false;
+      e.preventDefault();
+      return;
+    }
     AudioEngine.playFlip();
     el.classList.toggle('flipped');
     if (onClick) onClick(el, e);
@@ -165,11 +171,81 @@ function createCardElement(cardDef, { onClick, borderColor, hpOverride } = {}) {
   return el;
 }
 
+// One shared interaction controller for the deck preview and the in-match inspector.
+// Both screens render the exact same createCardElement() model, including its sprite,
+// badges, card back, texture, and flip animation.
+function attachCardPreviewRotation(stage, card, options = {}) {
+  if (!stage || !card) return null;
+  const inner = card.querySelector('.bb-card-inner');
+  if (!inner) return null;
+
+  let rotationX = Number(options.rotationX) || 0;
+  let rotationY = Number(options.rotationY) || 0;
+  let drag = null;
+  let clickResetTimer = null;
+
+  const apply = () => {
+    const flip = card.classList.contains('flipped') ? 180 : 0;
+    inner.style.transform = `rotateX(${rotationX}deg) rotateY(${rotationY + flip}deg)`;
+  };
+
+  stage.onpointerdown = (event) => {
+    if (event.button !== undefined && event.button !== 0) return;
+    drag = {
+      pointerId: event.pointerId,
+      x: event.clientX,
+      y: event.clientY,
+      moved: false
+    };
+    try { card.setPointerCapture(event.pointerId); } catch (_) {}
+  };
+
+  stage.onpointermove = (event) => {
+    if (!drag || drag.pointerId !== event.pointerId) return;
+    const dx = event.clientX - drag.x;
+    const dy = event.clientY - drag.y;
+    drag.x = event.clientX;
+    drag.y = event.clientY;
+    if (Math.abs(dx) + Math.abs(dy) > 1) drag.moved = true;
+    if (!drag.moved) return;
+    rotationY += dx * 0.8;
+    rotationX = Math.max(-60, Math.min(60, rotationX - dy * 0.65));
+    apply();
+    event.preventDefault();
+  };
+
+  const finishDrag = (event) => {
+    if (!drag || drag.pointerId !== event.pointerId) return;
+    const didMove = drag.moved;
+    drag = null;
+    if (card.hasPointerCapture && card.hasPointerCapture(event.pointerId)) {
+      try { card.releasePointerCapture(event.pointerId); } catch (_) {}
+    }
+    if (didMove) {
+      card.__bbSuppressFlipClick = true;
+      if (clickResetTimer) clearTimeout(clickResetTimer);
+      clickResetTimer = setTimeout(() => { card.__bbSuppressFlipClick = false; }, 450);
+    }
+  };
+
+  stage.onpointerup = finishDrag;
+  stage.onpointercancel = (event) => {
+    if (drag && drag.pointerId === event.pointerId) drag = null;
+  };
+  card.addEventListener('click', () => requestAnimationFrame(apply));
+  stage.style.touchAction = 'none';
+  apply();
+
+  return {
+    apply,
+    reset(x = 0, y = 0) { rotationX = x; rotationY = y; apply(); }
+  };
+}
+window.attachCardPreviewRotation = attachCardPreviewRotation;
+
 // Full-screen, draggable 3D card inspector opened from a living board unit.
 let inspectedCardIndex = -1;
 let inspectedUnitSnapshot = null;
-let inspectorRotationX = 0;
-let inspectorRotationY = -18;
 
 function renderCardInspector() {
   if (inspectedCardIndex < 0 || !CARD_CATALOG.length) return;
@@ -201,50 +277,9 @@ function renderCardInspector() {
   stage.innerHTML = '';
   stage.appendChild(card);
 
-  const inner = card.querySelector('.bb-card-inner');
-  const applyRotation = () => {
-    if (!inner) return;
-    const flip = card.classList.contains('flipped') ? 180 : 0;
-    inner.style.transform = `rotateX(${inspectorRotationX}deg) rotateY(${inspectorRotationY + flip}deg)`;
-  };
-  applyRotation();
-  card.addEventListener('click', () => requestAnimationFrame(applyRotation));
-
-  let dragging = false;
-  let moved = false;
-  let lastX = 0;
-  let lastY = 0;
-  stage.onpointerdown = (event) => {
-    dragging = true;
-    moved = false;
-    lastX = event.clientX;
-    lastY = event.clientY;
-    stage.setPointerCapture(event.pointerId);
-  };
-  stage.onpointermove = (event) => {
-    if (!dragging || !stage.hasPointerCapture(event.pointerId)) return;
-    const dx = event.clientX - lastX;
-    const dy = event.clientY - lastY;
-    lastX = event.clientX;
-    lastY = event.clientY;
-    if (Math.abs(dx) + Math.abs(dy) > 2) moved = true;
-    inspectorRotationY += dx * 0.7;
-    inspectorRotationX = Math.max(-55, Math.min(55, inspectorRotationX - dy * 0.55));
-    applyRotation();
-  };
-  stage.onpointerup = (event) => {
-    dragging = false;
-    if (stage.hasPointerCapture(event.pointerId)) stage.releasePointerCapture(event.pointerId);
-    if (moved) {
-      const suppressFlip = (clickEvent) => {
-        clickEvent.preventDefault();
-        clickEvent.stopImmediatePropagation();
-        stage.removeEventListener('click', suppressFlip, true);
-      };
-      stage.addEventListener('click', suppressFlip, true);
-    }
-  };
-  stage.onpointercancel = () => { dragging = false; };
+  // Keep the in-match viewer on the exact same card model and drag/flip controls
+  // as the deck preview.  The card is rebuilt only when browsing to another entry.
+  attachCardPreviewRotation(stage, card, { rotationX: 0, rotationY: 0 });
 }
 
 function openCardViewer(cardId, unitSnapshot = null) {
@@ -253,8 +288,6 @@ function openCardViewer(cardId, unitSnapshot = null) {
   if (index < 0) return;
   inspectedCardIndex = index;
   inspectedUnitSnapshot = unitSnapshot ? { ...unitSnapshot } : null;
-  inspectorRotationX = 0;
-  inspectorRotationY = -18;
   renderCardInspector();
   document.getElementById('card-inspector').classList.remove('hidden');
   document.body.classList.add('card-inspector-open');
@@ -273,8 +306,6 @@ function stepCardViewer(direction) {
   if (!CARD_CATALOG.length) return;
   inspectedCardIndex = (inspectedCardIndex + direction + CARD_CATALOG.length) % CARD_CATALOG.length;
   inspectedUnitSnapshot = null;
-  inspectorRotationX = 0;
-  inspectorRotationY = -18;
   renderCardInspector();
 }
 
@@ -745,6 +776,41 @@ window.addEventListener('pointermove', onHandCardPointerMove, { passive: false }
 window.addEventListener('pointerup', onHandCardPointerUp);
 window.addEventListener('pointercancel', () => { handCardDrag = null; });
 
+function getBoardHighlightKinds(snapshot = gameState) {
+  const highlights = Object.create(null);
+  if (!snapshot || !snapshot.layout || !Array.isArray(snapshot.layout.tiles)) return highlights;
+  if (snapshot.currentTurnId !== Network.getId()) return highlights;
+
+  const units = Array.isArray(snapshot.units) ? snapshot.units : [];
+  const occupied = new Map(units.map(unit => [`${unit.x},${unit.y}`, unit]));
+
+  // While a hand card is selected, every playable empty lawn tile is highlighted.
+  // Do not derive this from hover state or stale DOM classes: layout.tiles is the
+  // server's authoritative set of real grass tiles.
+  if (selectedHandIndex !== null) {
+    for (const key of snapshot.layout.tiles) {
+      if (!occupied.has(key)) highlights[key] = 'spawn';
+    }
+    return highlights;
+  }
+
+  const selected = units.find(unit => String(unit.uid) === String(selectedUnitUid));
+  if (!selected || selected.actedThisTurn) return highlights;
+  const def = getCardDef(selected.cardId);
+  const taken = (x, y) => occupied.has(`${x},${y}`);
+  for (const key of snapshot.layout.tiles) {
+    const [x, y] = key.split(',').map(Number);
+    const target = occupied.get(key);
+    const canMove = !target && Cards.reach(def.mp, selected.x, selected.y, x, y, taken);
+    const canAttack = target && target.ownerId !== Network.getId() && selected.attack > 0 &&
+      Cards.reach(def.ap, selected.x, selected.y, x, y, taken);
+    if (canMove) highlights[key] = 'move';
+    else if (canAttack) highlights[key] = 'attack';
+  }
+  return highlights;
+}
+window.getBoardHighlightKinds = getBoardHighlightKinds;
+
 function renderGameBoard() {
   if (selectedHandIndex === null) hideSelectedCardCursor();
   if (!gameState) return;
@@ -790,7 +856,7 @@ function renderGameBoard() {
   const tileSet = new Set(layout.tiles);
   const unitMap = new Map();
   units.forEach(u => unitMap.set(`${u.x},${u.y}`, u));
-  const selUnit = selectedUnitUid ? units.find(u => u.uid === selectedUnitUid) : null;
+  const highlightKinds = getBoardHighlightKinds(gameState);
 
   for (let y = 0; y < layout.height; y++) {
     for (let x = 0; x < layout.width; x++) {
@@ -806,18 +872,10 @@ function renderGameBoard() {
       tile.className = 'board-tile ' + (((x + y) % 2 === 0) ? 'light' : 'dark');
       const u = unitMap.get(key);
 
-      if (myTurn && selectedHandIndex !== null && !u) {
-        tile.classList.add('place-highlight');
-      } else if (myTurn && selUnit) {
-        const def = getCardDef(selUnit.cardId);
-        const taken = (a, b) => unitMap.has(`${a},${b}`);
-        const inMove = Cards.reach(def.mp, selUnit.x, selUnit.y, x, y, taken);
-        const inAtk = selUnit.attack > 0 && Cards.reach(def.ap, selUnit.x, selUnit.y, x, y, taken);
-        if (!selUnit.actedThisTurn) {
-          if (!u && inMove) tile.classList.add('move-highlight');
-          if (u && u.ownerId !== Network.getId() && inAtk) tile.classList.add('attack-highlight');
-        }
-      }
+      const highlightKind = highlightKinds[key];
+      if (highlightKind === 'spawn') tile.classList.add('place-highlight');
+      else if (highlightKind === 'move') tile.classList.add('move-highlight');
+      else if (highlightKind === 'attack') tile.classList.add('attack-highlight');
 
       if (u) {
         const def = getCardDef(u.cardId);

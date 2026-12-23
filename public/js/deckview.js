@@ -5,12 +5,11 @@
   const panel = Object.assign(document.createElement('div'), { className: 'card-preview',
     innerHTML: '<div class="preview-hint">HOVER A CARD</div>' });
   screen.appendChild(panel);
-  let shown = null, rx = 0, ry = -20;
-  const turn = () => { const c = panel.querySelector('.bb-card-inner'); if (c) c.style.transform = `rotateX(${rx}deg) rotateY(${ry}deg)`; };
+  let shown = null;
 
   function show(id) {
     if (id === shown) return;
-    shown = id; rx = 0; ry = -20;
+    shown = id;
     const c = getCardDef(id);
     panel.className = `card-preview cls-${c.cls}`;
     panel.innerHTML = `<h2 class="rar-${c.rarity}">${c.name}</h2>
@@ -20,15 +19,9 @@
     const card = createCardElement(c);
     card.querySelector('.bb-card-hover-name').remove();
     panel.querySelector('.card3d-stage').appendChild(card);
-    turn();
     const stage = panel.querySelector('.card3d-stage');
-    stage.onpointerdown = e => stage.setPointerCapture(e.pointerId);
-    stage.onpointermove = e => {
-      if (!stage.hasPointerCapture(e.pointerId)) return;
-      ry += e.movementX;
-      rx = Math.max(-60, Math.min(60, rx - e.movementY));
-      turn();
-    };
+    // Same model and pointer controls as the full-screen in-match inspector.
+    window.attachCardPreviewRotation(stage, card, { rotationX: 0, rotationY: 0 });
   }
   screen.addEventListener('pointerover', e => {
     const el = e.target.closest('[data-card]');

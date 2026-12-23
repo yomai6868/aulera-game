@@ -58,7 +58,23 @@ function giveItem(unit) {
   return true;
 }
 
-document.getElementById('hud-soul-icon').src = ICONS.soul;
+const hudSoulIcon = document.getElementById('hud-soul-icon');
+if (hudSoulIcon) {
+  hudSoulIcon.alt = '';
+  hudSoulIcon.setAttribute('aria-hidden', 'true');
+  hudSoulIcon.draggable = false;
+  // A tiny inline SVG fallback guarantees the HUD never shows clipped alt text.
+  const soulSvgFallback = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" shape-rendering="crispEdges"><path fill="#050b18" d="M5 0h6v2h3v3h2v5h-2v3h-3v3H5v-3H2v-3H0V5h2V2h3z"/><path fill="#21c8f5" d="M5 2h6v2h3v6h-3v3H5v-3H2V4h3z"/><path fill="#b9f4ff" d="M5 3h2v2H5zM4 6h2v2H4z"/></svg>'
+  );
+  hudSoulIcon.onerror = () => {
+    if (hudSoulIcon.dataset.fallbackApplied === '1') return;
+    hudSoulIcon.dataset.fallbackApplied = '1';
+    hudSoulIcon.src = soulSvgFallback;
+  };
+  hudSoulIcon.src = ICONS.soul || soulSvgFallback;
+}
+
 const soulPanel = document.getElementById('soul-shop');
 for (let i = 0; i < 12; i++) {
   const s = Object.assign(new Image(), { src: ICONS.soul, className: 'rising-soul', alt: '' });

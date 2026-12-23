@@ -396,10 +396,13 @@
       }
     }
 
-    // Keep 3D selection/range highlights in sync with the hidden 2D board, but
-    // keep the mob models driven only by the server snapshot above.
+    // The state-derived map is authoritative for 2D and 3D highlights alike.
+    // This prevents hover/DOM rebuild timing from leaving random lawn tiles blue.
     var boardEl = state.gameBoard || document.getElementById('game-board');
     var tiles = boardEl ? boardEl.querySelectorAll('.board-tile[data-key]') : [];
+    var highlightKinds = typeof global.getBoardHighlightKinds === 'function'
+      ? global.getBoardHighlightKinds(gs)
+      : null;
     state.tileCoords = {};
     if (board) board.clearHighlights();
     for (var ti = 0; ti < tiles.length; ti++) {
@@ -408,11 +411,13 @@
       var gx = parseInt(parts[0], 10);
       var gz = parseInt(parts[1], 10);
       if (isNaN(gx) || isNaN(gz)) continue;
-      state.tileCoords[gx + ',' + gz] = tile;
+      var key = gx + ',' + gz;
+      state.tileCoords[key] = tile;
       if (!board) continue;
-      if (tile.classList.contains('move-highlight')) board.setTileHighlight(gx, gz, 'move');
-      else if (tile.classList.contains('attack-highlight')) board.setTileHighlight(gx, gz, 'attack');
-      else if (tile.classList.contains('place-highlight')) board.setTileHighlight(gx, gz, 'spawn');
+      var kind = highlightKinds && highlightKinds[key];
+      if (kind === 'move') board.setTileHighlight(gx, gz, 'move');
+      else if (kind === 'attack') board.setTileHighlight(gx, gz, 'attack');
+      else if (kind === 'spawn') board.setTileHighlight(gx, gz, 'spawn');
       else if (tile.querySelector('[data-uid].selected')) board.setTileHighlight(gx, gz, 'select');
     }
     return true;
