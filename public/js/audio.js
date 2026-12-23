@@ -68,6 +68,13 @@ const AudioEngine = (() => {
     playTone(420 + Math.random() * 140, 0.045, 'triangle', 0.05);
   }
 
+  function playBellRing() {
+    if (!enabled) return;
+    playTone(1318.51, 0.28, 'sine', 0.12, 0.00);
+    playTone(1975.53, 0.34, 'triangle', 0.08, 0.02);
+    playTone(2637.02, 0.22, 'sine', 0.05, 0.05);
+  }
+
   function playChime() {
     playTone(587.33, 0.08, 'triangle', 0.07, 0);
     playTone(880.00, 0.14, 'triangle', 0.07, 0.07);
@@ -138,6 +145,7 @@ const AudioEngine = (() => {
   return {
     playClick,
     playType,
+    playBellRing,
     playChime,
     playYourTurn,
     setMusicTrack,

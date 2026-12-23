@@ -68,7 +68,7 @@
   <!-- ==================== DECK BUILDER ==================== -->
   <section id="deck-screen" class="screen bg-purple">
     <header class="room-header">
-      <button id="btn-deck-back" class="small-pixel-btn leave-btn">BACK</button>
+      <button id="btn-deck-back" class="small-pixel-btn door-btn" title="Back" aria-label="Back"><svg class="door-icon" viewBox="0 0 16 16" aria-hidden="true"><rect x="2" y="1" width="12" height="14" fill="#1e3a8a" stroke="#000" stroke-width="2"/><rect x="4" y="3" width="8" height="12" fill="#1d4ed8"/><circle cx="10.5" cy="9" r="1.3" fill="#fde047"/></svg></button>
       <div class="room-code-display">
         <span class="label">DECK</span>
         <span id="deck-count-text" class="code">0/40</span>
@@ -92,7 +92,7 @@
   <!-- ==================== ROOM LOBBY ==================== -->
   <section id="room-screen" class="screen bg-purple">
     <header class="room-header">
-      <button id="btn-room-leave" class="small-pixel-btn leave-btn">LEAVE</button>
+      <button id="btn-room-leave" class="small-pixel-btn door-btn" title="Leave Room" aria-label="Leave Room"><svg class="door-icon" viewBox="0 0 16 16" aria-hidden="true"><rect x="2" y="1" width="12" height="14" fill="#1e3a8a" stroke="#000" stroke-width="2"/><rect x="4" y="3" width="8" height="12" fill="#1d4ed8"/><circle cx="10.5" cy="9" r="1.3" fill="#fde047"/></svg></button>
       <div class="room-code-display">
         <span class="label">ROOM</span>
         <span id="room-code-text" class="code">----</span>
@@ -157,19 +157,23 @@
   <!-- ==================== GAME BOARD SCREEN ==================== -->
   <section id="game-screen" class="screen bg-purple">
     <header class="game-hud-top">
-      <button id="btn-game-leave" class="small-pixel-btn leave-btn">LEAVE</button>
+      <button id="btn-game-leave" class="small-pixel-btn door-btn" title="Leave Game" aria-label="Leave Game"><svg class="door-icon" viewBox="0 0 16 16" aria-hidden="true"><rect x="2" y="1" width="12" height="14" fill="#1e3a8a" stroke="#000" stroke-width="2"/><rect x="4" y="3" width="8" height="12" fill="#1d4ed8"/><circle cx="10.5" cy="9" r="1.3" fill="#fde047"/></svg></button>
+      <div id="game-players-strip" class="game-players-strip"></div>
       <div class="emerald-badge">
         <img id="hud-emerald-icon" alt="Emerald" />
         <span id="hud-emerald-count">1</span>
       </div>
+      <div id="game-timer-text" class="game-timer-text">45s</div>
       <div id="game-status-text" class="game-status-text">TURN 1</div>
-      <button id="btn-done-turn" class="small-pixel-btn done-btn">DONE</button>
     </header>
 
     <div class="board-viewport">
       <div id="game-board" class="game-board"></div>
     </div>
 
+    <div class="deck-bell-row">
+      <button id="btn-done-turn" class="deskbell-btn" title="Done Turn" aria-label="Done Turn"><svg class="bell-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="10" y="2" width="4" height="3" fill="#fde047" stroke="#000" stroke-width="2"/><path d="M5 17 C5 10 8 6 12 6 C16 6 19 10 19 17 L21 19 L3 19 Z" fill="#facc15" stroke="#000" stroke-width="2"/><rect x="2" y="19" width="20" height="3" fill="#1f172e" stroke="#000" stroke-width="2"/></svg><span>DONE</span></button>
+    </div>
     <div class="game-hand-bar panel-box">
       <div id="game-hand" class="game-hand"></div>
     </div>
@@ -196,7 +200,7 @@
 
       <div class="modal-actions">
         <button id="btn-profile-save" class="small-pixel-btn send-btn">SAVE</button>
-        <button id="btn-profile-close" class="small-pixel-btn leave-btn">CLOSE</button>
+        <button id="btn-profile-close" class="small-pixel-btn door-btn" title="Close" aria-label="Close"><svg class="door-icon" viewBox="0 0 16 16" aria-hidden="true"><rect x="2" y="1" width="12" height="14" fill="#1e3a8a" stroke="#000" stroke-width="2"/><rect x="4" y="3" width="8" height="12" fill="#1d4ed8"/><circle cx="10.5" cy="9" r="1.3" fill="#fde047"/></svg></button>
       </div>
     </div>
   </div>
@@ -206,7 +210,7 @@
     <div class="modal-box panel-box">
       <h2 class="panel-title">LEAVE ROOM?</h2>
       <div class="modal-actions">
-        <button id="btn-leave-yes" class="small-pixel-btn leave-btn">YES</button>
+        <button id="btn-leave-yes" class="small-pixel-btn door-btn" title="Confirm Leave" aria-label="Confirm Leave"><svg class="door-icon" viewBox="0 0 16 16" aria-hidden="true"><rect x="2" y="1" width="12" height="14" fill="#1e3a8a" stroke="#000" stroke-width="2"/><rect x="4" y="3" width="8" height="12" fill="#1d4ed8"/><circle cx="10.5" cy="9" r="1.3" fill="#fde047"/></svg></button>
         <button id="btn-leave-no" class="small-pixel-btn send-btn">NO</button>
       </div>
     </div>

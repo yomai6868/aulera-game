@@ -43,6 +43,14 @@ function countInDeck(id) {
   return deck.filter(cid => cid === id).length;
 }
 
+function renderTurnTimer(seconds) {
+  const el = document.getElementById('game-timer-text');
+  if (!el) return;
+  const s = Math.max(0, Number(seconds) || 0);
+  el.textContent = `${s}s`;
+  el.classList.toggle('urgent', s <= 10);
+}
+
 function isMyTurn() {
   return Boolean(gameState && gameState.currentTurnId === Network.getId());
 }
@@ -60,22 +68,32 @@ function createCardElement(cardDef, { onClick, borderColor, hpOverride } = {}) {
   inner.className = 'bb-card-inner';
   if (borderColor) inner.style.borderColor = borderColor;
 
+  const currentHp = hpOverride ?? cardDef.health;
+  const isDamaged = currentHp < cardDef.health;
+
   const front = document.createElement('div');
   front.className = 'bb-card-front';
   const fImg = document.createElement('img');
   fImg.src = cardDef.sprite;
   fImg.alt = cardDef.name;
-  front.appendChild(fImg);
+  const frontStats = document.createElement('div');
+  frontStats.className = 'card-front-stats';
+  frontStats.innerHTML = `
+    <div class="card-front-top">
+      <span class="front-badge cost"><img src="${ICONS.emerald}" /><span>${cardDef.cost}</span></span>
+    </div>
+    <div class="card-front-bottom">
+      <span class="front-badge atk"><img src="${ICONS.sword}" /><span>${cardDef.attack}</span></span>
+      <span class="front-badge hp ${isDamaged ? 'damaged' : ''}"><img src="${ICONS.heart}" /><span>${currentHp}</span></span>
+    </div>
+  `;
+  front.append(fImg, frontStats);
 
   const back = document.createElement('div');
   back.className = 'bb-card-back';
   back.innerHTML = `
     <div class="card-back-top">
       <div class="stat-emerald"><img src="${ICONS.emerald}" /><span>${cardDef.cost}</span></div>
-      <div class="stat-pair">
-        <div class="stat-chip"><img src="${ICONS.sword}" /><span>${cardDef.attack}</span></div>
-        <div class="stat-chip"><img src="${ICONS.heart}" /><span>${hpOverride ?? cardDef.health}</span></div>
-      </div>
     </div>
     <div class="card-back-bottom">
       <div class="pattern-box" title="Attack Pattern"><img src="${ICONS.crossRed}" /></div>
@@ -209,6 +227,24 @@ function renderGameBoard() {
   const turnPlayer = players.find(p => p.id === currentTurnId);
   const me = players.find(p => p.id === Network.getId());
 
+  const strip = document.getElementById('game-players-strip');
+  if (strip) {
+    strip.innerHTML = '';
+    players.forEach(p => {
+      const chip = document.createElement('div');
+      chip.className = 'game-player-chip' + (p.id === currentTurnId ? ' active-turn' : '');
+      chip.style.borderColor = p.color || '#000';
+      const img = document.createElement('img');
+      img.src = SKINS[p.skin] || SKINS.cat;
+      img.alt = p.name;
+      const label = document.createElement('span');
+      label.textContent = p.name;
+      chip.append(img, label);
+      strip.appendChild(chip);
+    });
+  }
+
+  renderTurnTimer(gameState.timeLeft ?? 45);
   document.getElementById('hud-emerald-count').textContent = me ? me.emeralds : 0;
   document.getElementById('btn-done-turn').disabled = !myTurn;
   document.getElementById('game-status-text').textContent = myTurn
@@ -245,8 +281,10 @@ function renderGameBoard() {
         const dy = Math.abs(selUnit.y - y);
         const inMove = (dx === 0 && dy > 0 && dy <= def.moveRange) || (dy === 0 && dx > 0 && dx <= def.moveRange);
         const inAtk = (dx === 0 && dy > 0 && dy <= def.attackRange) || (dy === 0 && dx > 0 && dx <= def.attackRange);
-        if (!u && !selUnit.movedThisTurn && inMove) tile.classList.add('move-highlight');
-        if (u && u.ownerId !== Network.getId() && !selUnit.attackedThisTurn && inAtk) tile.classList.add('attack-highlight');
+        if (!selUnit.actedThisTurn) {
+          if (!u && inMove) tile.classList.add('move-highlight');
+          if (u && u.ownerId !== Network.getId() && inAtk) tile.classList.add('attack-highlight');
+        }
       } else if (myTurn && selectedHandIndex !== null && !u) {
         tile.classList.add('place-highlight');
       }
@@ -481,6 +519,12 @@ Network.onGameUpdated((snap) => {
   renderGameBoard();
   renderGameHand();
 });
+Network.onTurnTimer((data) => {
+  if (gameState && data && data.turnNumber === gameState.turnNumber) {
+    gameState.timeLeft = data.timeLeft;
+  }
+  renderTurnTimer(data ? data.timeLeft : 0);
+});
 Network.onYourHand((hand) => {
   myHand = hand || [];
   renderGameHand();
@@ -516,7 +560,7 @@ document.getElementById('btn-add-bot').addEventListener('click', () => {
 
 document.getElementById('btn-done-turn').addEventListener('click', () => {
   if (!isMyTurn()) return;
-  AudioEngine.playChime();
+  AudioEngine.playBellRing();
   selectedHandIndex = null;
   selectedUnitUid = null;
   Network.doneTurn();

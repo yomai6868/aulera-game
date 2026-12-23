@@ -437,8 +437,8 @@ html, body {
   justify-content: center;
 }
 .board-tile.void { background: transparent; pointer-events: none; }
-.board-tile.light { background: #e5e7eb; border: 2px solid #000; }
-.board-tile.dark  { background: #9ca3af; border: 2px solid #000; }
+.board-tile.light { background: #e5e7eb; border: none; }
+.board-tile.dark  { background: #9ca3af; border: none; }
 
 .board-tile.move-highlight { box-shadow: inset 0 0 0 5px #3b82f6; cursor: pointer; }
 .board-tile.attack-highlight { box-shadow: inset 0 0 0 5px #ef4444; cursor: pointer; }
@@ -450,10 +450,15 @@ html, body {
 }
 .board-tile .bb-card-inner { border-width: 4px; }
 .board-tile .pattern-box img { width: 18px; height: 18px; }
-.board-tile .stat-emerald, .board-tile .stat-chip { font-size: 0.55rem; padding: 1px 2px; }
+.board-tile .front-badge { font-size: 0.55rem; padding: 1px 2px; }
+.board-tile .front-badge img { width: 9px; height: 9px; }
 
-.game-hand-bar { width: 100%; max-width: 1200px; padding: 12px; padding-top: 30px; overflow-x: auto; }
-.game-hand { display: flex; gap: 14px; justify-content: center; min-height: 124px; }
+.game-hand-bar { width: 100%; max-width: 1100px; padding: 6px 10px; padding-top: 18px; overflow-x: auto; flex-shrink: 0; }
+.game-hand { display: flex; gap: 10px; justify-content: center; align-items: center; min-height: 86px; }
+.game-hand .bb-card { width: 78px; height: 78px; }
+.game-hand .bb-card-inner { border-width: 4px; }
+.game-hand .front-badge { font-size: 0.58rem; padding: 1px 3px; }
+.game-hand .front-badge img { width: 10px; height: 10px; }
 
 /* Modals */
 .modal { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.7); display: flex; align-items: center; justify-content: center; z-index: 500; }
@@ -465,4 +470,154 @@ html, body {
 
 @media (max-width: 760px) {
   .room-layout, .deck-layout { grid-template-columns: 1fr; height: 82vh; overflow-y: auto; }
+}
+
+/* ==================== GAME PLAYER SKINS & COMPACT HAND ==================== */
+.game-players-strip {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.game-player-chip {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  background: #1f172e;
+  border: 4px solid #000;
+  padding: 4px 8px;
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+
+.game-player-chip.active-turn {
+  border-color: #fde047;
+  box-shadow: 0 0 0 3px #fde047;
+}
+
+.game-player-chip img {
+  width: 28px;
+  height: 28px;
+  border: 2px solid #000;
+  background: #2e1a47;
+}
+
+.card-front-stats {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 3px;
+}
+
+.card-front-top {
+  display: flex;
+  justify-content: flex-start;
+}
+
+.card-front-bottom {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+}
+
+.front-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 1px 4px;
+  font-size: 0.68rem;
+  font-weight: 700;
+  border: 2px solid #000;
+  line-height: 1.1;
+}
+
+.front-badge img {
+  width: 12px;
+  height: 12px;
+  padding: 0;
+  border: none;
+  background: transparent;
+}
+
+.front-badge.cost {
+  background: #22c55e;
+  color: #000;
+}
+
+.front-badge.atk {
+  background: #fef08a;
+  color: #000;
+}
+
+.front-badge.hp {
+  background: #fecaca;
+  color: #000;
+}
+
+.front-badge.hp.damaged {
+  background: #ef4444;
+  color: #fff;
+}
+
+.door-btn {
+  background: #1e3a8a;
+  padding: 8px 12px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.door-icon {
+  width: 24px;
+  height: 24px;
+  display: block;
+}
+.game-timer-text {
+  background: #1f172e;
+  border: 6px solid #000;
+  padding: 8px 14px;
+  font-size: 1rem;
+  font-weight: 700;
+  color: #7dd3fc;
+}
+.game-timer-text.urgent {
+  color: #f87171;
+  border-color: #ef4444;
+}
+.deck-bell-row {
+  width: 100%;
+  max-width: 1100px;
+  display: flex;
+  justify-content: center;
+  margin-bottom: 6px;
+  flex-shrink: 0;
+}
+.deskbell-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  background: #eab308;
+  color: #000;
+  border: 6px solid #000;
+  padding: 6px 18px;
+  font-family: inherit;
+  font-size: 1rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+.deskbell-btn:disabled {
+  background: #52525b;
+  color: #a1a1aa;
+  cursor: not-allowed;
+}
+.deskbell-btn:not(:disabled):active {
+  transform: translateY(3px);
+}
+.bell-icon {
+  width: 24px;
+  height: 24px;
+  display: block;
 }
