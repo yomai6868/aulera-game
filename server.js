@@ -315,7 +315,7 @@ function startMatch(code) {
     hands[id] = deck.slice(0, 5).map((cardId) => CARD_DEFS[cardId] ? cardId : 'pig');
   });
 
-  room.game = {
+  const game = {
     layout,
     tileSet: new Set(layout.tiles),
     turnOrder,
@@ -324,10 +324,10 @@ function startMatch(code) {
     emeralds,
     hands,
     units: new Map(),
-    nextUid: 1
+    nextUid: 1,
+    timeLeft: TURN_DURATION_SEC
   };
-
-  g.timeLeft = TURN_DURATION_SEC;
+  room.game = game;
   io.to(code).emit('match-started', getGameSnapshot(room));
   sendPrivateHands(room);
   startTurnTimer(code);
