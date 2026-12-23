@@ -302,6 +302,7 @@ function renderGameBoard() {
     ? `TURN ${turnNumber}: YOUR TURN`
     : `TURN ${turnNumber}: ${turnPlayer ? turnPlayer.name : 'WAITING'}`;
 
+  applyRoomSkin(gameState.roomSkin);
   const TILE_SIZE = 78;
   const board = document.getElementById('game-board');
   board.innerHTML = '';
@@ -542,6 +543,36 @@ EMOJIS.forEach(e => {
     inp.focus();
   });
   emojiTray.appendChild(b);
+});
+
+// Room skin picker (only the room owner can click it)
+const skinPicker = document.getElementById('room-skin-picker');
+Object.entries(ROOM_SKINS).forEach(([id, skin]) => {
+  const btn = document.createElement('button');
+  btn.className = 'room-skin-btn';
+  btn.dataset.roomSkin = id;
+  btn.style.setProperty('--light', skin.light);
+  btn.style.setProperty('--dark', skin.dark);
+  const img = document.createElement('img');
+  img.src = skin.props[0][0];
+  img.alt = '';
+  const label = document.createElement('span');
+  label.textContent = skin.name;
+  btn.append(img, label);
+  btn.addEventListener('click', () => {
+    AudioEngine.playClick();
+    Network.setRoomSkin(id);
+  });
+  skinPicker.appendChild(btn);
+});
+
+Network.onRoomInfo(({ ownerId, skin }) => {
+  const isOwner = ownerId === Network.getId();
+  document.getElementById('room-skin-hint').textContent = isOwner ? '' : '(OWNER PICKS)';
+  skinPicker.querySelectorAll('button').forEach(btn => {
+    btn.disabled = !isOwner;
+    btn.classList.toggle('selected', btn.dataset.roomSkin === skin);
+  });
 });
 
 syncProfileUI();

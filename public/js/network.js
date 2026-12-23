@@ -23,6 +23,8 @@ const Network = (() => {
   function onMatchStarted(cb) { socket.on('match-started', cb); }
   function onGameUpdated(cb) { socket.on('game-updated', cb); }
   function onYourHand(cb) { socket.on('your-hand', cb); }
+  function setRoomSkin(skin) { socket.emit('set-room-skin', skin); }
+  function onRoomInfo(cb) { socket.on('room-info', cb); }
   function onCombat(cb) { socket.on('combat', cb); }
   function onTurnTimer(cb) { socket.on('turn-timer', cb); }
 
@@ -30,6 +32,6 @@ const Network = (() => {
     getId, createRoom, joinRoom, addBot, removeBot, updateProfile, toggleReady,
     placeCard, moveOrAttack, doneTurn, sendChat, leaveRoom,
     onPlayersUpdated, onChatMessage, onSystemMessage,
-    onMatchStarted, onGameUpdated, onYourHand, onTurnTimer, onCombat
+    onMatchStarted, onGameUpdated, onYourHand, onTurnTimer, onCombat, setRoomSkin, onRoomInfo
   };
 })();

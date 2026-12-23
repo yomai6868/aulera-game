@@ -16,6 +16,13 @@ app.get('/', (req, res) => {
 });
 
 const rooms = new Map();
+const ROOM_SKIN_IDS = ['garden', 'desert', 'snowy', 'nether'];
+
+// Tells everyone in the room which skin is picked and who owns the room
+function sendRoomInfo(code) {
+  const room = rooms.get(code);
+  if (room) io.to(code).emit('room-info', { ownerId: room.ownerId, skin: room.skin });
+}
 const CODE_CHARS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
 const PLAYER_COLORS = ['#3b82f6', '#ef4444', '#22c55e', '#eab308'];
 
@@ -128,6 +135,7 @@ function getGameSnapshot(room) {
   const currentTurnId = g.turnOrder[g.turnIndex];
   return {
     layout: g.layout,
+    roomSkin: room.skin,
     turnNumber: g.turnNumber,
     timeLeft: g.timeLeft ?? TURN_DURATION_SEC,
     players: g.turnOrder.map((id, idx) => {
@@ -368,6 +376,11 @@ function leaveCurrentRoom(socket) {
     clearRoomTimer(code);
     rooms.delete(code);
   } else {
+    // if the owner left, the next human becomes the owner
+    if (room.ownerId === socket.id) {
+      room.ownerId = humansLeft[0].id;
+      sendRoomInfo(code);
+    }
     io.to(code).emit('players-updated', getPlayers(code));
     if (player) {
       io.to(code).emit('system-message', `${player.name} left the room.`);
@@ -390,12 +403,15 @@ io.on('connection', (socket) => {
 
     rooms.set(code, {
       players: new Map([[socket.id, player]]),
+      ownerId: socket.id,
+      skin: 'garden',
       game: null
     });
     socket.join(code);
     socket.data.roomCode = code;
 
     if (ack) ack({ ok: true, code, players: getPlayers(code) });
+    sendRoomInfo(code);
   });
 
   socket.on('join-room', ({ code, name, skin, deck } = {}, ack) => {
@@ -428,6 +444,16 @@ io.on('connection', (socket) => {
     io.to(cleanCode).emit('players-updated', players);
     io.to(cleanCode).emit('system-message', `${player.name} joined the room.`);
     if (ack) ack({ ok: true, code: cleanCode, players });
+    sendRoomInfo(cleanCode);
+  });
+
+  socket.on('set-room-skin', (skin) => {
+    const code = socket.data.roomCode;
+    const room = rooms.get(code);
+    // owner only, and only before the match starts
+    if (!room || room.game || room.ownerId !== socket.id || !ROOM_SKIN_IDS.includes(skin)) return;
+    room.skin = skin;
+    sendRoomInfo(code);
   });
 
   socket.on('add-bot', (cb) => {
