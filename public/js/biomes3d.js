@@ -455,8 +455,8 @@
     root.add(propsGroup);
 
     var HIGHLIGHT_COLORS = {
-      move: 0x2ed86c,
-      attack: 0xff4757,
+      move: 0x52a8ff,
+      attack: 0xff1f2f,
       select: 0xffd23f,
       hover: 0x3ee8ff,
       spawn: 0x52a8ff
@@ -482,7 +482,7 @@
       }
       entry.hlKind = kind;
       entry.highlight.material.color.setHex(HIGHLIGHT_COLORS[kind] || 0xffffff);
-      entry.highlight.material.opacity = kind === 'hover' ? 0.30 : 0.46;
+      entry.highlight.material.opacity = kind === 'hover' ? 0.30 : kind === 'attack' ? 0.8 : 0.5;
       entry.highlight.visible = true;
     }
 

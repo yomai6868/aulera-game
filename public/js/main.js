@@ -189,14 +189,21 @@ function attachCardPreviewRotation(stage, card, options = {}) {
     inner.style.transform = `rotateX(${rotationX}deg) rotateY(${rotationY + flip}deg)`;
   };
 
+  card.querySelectorAll('img').forEach(img => { img.draggable = false; });
+  stage.ondragstart = (event) => event.preventDefault();
+  stage.style.userSelect = 'none';
+
   stage.onpointerdown = (event) => {
     if (event.button !== undefined && event.button !== 0) return;
     drag = {
       pointerId: event.pointerId,
       x: event.clientX,
       y: event.clientY,
+      startX: event.clientX,
+      startY: event.clientY,
       moved: false
     };
+    event.preventDefault();
     try { card.setPointerCapture(event.pointerId); } catch (_) {}
   };
 
@@ -204,10 +211,11 @@ function attachCardPreviewRotation(stage, card, options = {}) {
     if (!drag || drag.pointerId !== event.pointerId) return;
     const dx = event.clientX - drag.x;
     const dy = event.clientY - drag.y;
+    if (!drag.moved && Math.hypot(event.clientX - drag.startX, event.clientY - drag.startY) < 4) return;
+    drag.moved = true;
     drag.x = event.clientX;
     drag.y = event.clientY;
-    if (Math.abs(dx) + Math.abs(dy) > 1) drag.moved = true;
-    if (!drag.moved) return;
+    inner.style.transition = 'none';
     rotationY += dx * 0.8;
     rotationX = Math.max(-60, Math.min(60, rotationX - dy * 0.65));
     apply();
@@ -218,6 +226,7 @@ function attachCardPreviewRotation(stage, card, options = {}) {
     if (!drag || drag.pointerId !== event.pointerId) return;
     const didMove = drag.moved;
     drag = null;
+    inner.style.transition = '';
     if (card.hasPointerCapture && card.hasPointerCapture(event.pointerId)) {
       try { card.releasePointerCapture(event.pointerId); } catch (_) {}
     }
@@ -230,7 +239,7 @@ function attachCardPreviewRotation(stage, card, options = {}) {
 
   stage.onpointerup = finishDrag;
   stage.onpointercancel = (event) => {
-    if (drag && drag.pointerId === event.pointerId) drag = null;
+    if (drag && drag.pointerId === event.pointerId) { drag = null; inner.style.transition = ''; }
   };
   card.addEventListener('click', () => requestAnimationFrame(apply));
   stage.style.touchAction = 'none';
@@ -811,6 +820,27 @@ function getBoardHighlightKinds(snapshot = gameState) {
 }
 window.getBoardHighlightKinds = getBoardHighlightKinds;
 
+function updateActionHint(kinds, myTurn) {
+  let el = document.getElementById('action-hint');
+  if (!el) {
+    el = Object.assign(document.createElement('div'), { id: 'action-hint' });
+    document.getElementById('game-screen').appendChild(el);
+  }
+  const list = Object.values(kinds);
+  const unit = gameState.units.find(u => String(u.uid) === String(selectedUnitUid));
+  let text = 'CLICK A CARD TO PLACE IT, OR CLICK YOUR MOB TO MOVE OR ATTACK';
+  if (!myTurn) text = 'WAIT FOR YOUR TURN';
+  else if (selectedHandIndex !== null) text = 'CLICK A BLUE TILE TO PLACE THE CARD';
+  else if (unit && unit.actedThisTurn) text = 'THIS MOB HAS ALREADY ACTED THIS TURN';
+  else if (unit) {
+    const parts = [];
+    if (list.includes('move')) parts.push('BLUE TILE: MOVE');
+    if (list.includes('attack')) parts.push('RED TILE: ATTACK THAT MOB');
+    text = parts.join('  •  ') || 'NOWHERE TO MOVE AND NOTHING IN RANGE';
+  }
+  el.textContent = text;
+}
+
 function renderGameBoard() {
   if (selectedHandIndex === null) hideSelectedCardCursor();
   if (!gameState) return;
@@ -857,6 +887,7 @@ function renderGameBoard() {
   const unitMap = new Map();
   units.forEach(u => unitMap.set(`${u.x},${u.y}`, u));
   const highlightKinds = getBoardHighlightKinds(gameState);
+  updateActionHint(highlightKinds, myTurn);
 
   for (let y = 0; y < layout.height; y++) {
     for (let x = 0; x < layout.width; x++) {

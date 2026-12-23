@@ -675,27 +675,6 @@
   }
 
   function bindShopVaultHooks() {
-    var previewBtn = document.getElementById('btn-preview-unlock');
-    if (previewBtn && !previewBtn.dataset.bb3dBound) {
-      previewBtn.dataset.bb3dBound = '1';
-      previewBtn.addEventListener('click', function (ev) {
-        if (!canBoot3D()) return;
-        ev.preventDefault();
-        ev.stopImmediatePropagation();
-        openVault('trial', ['pig', 'cow', 'allay']);
-      }, true);
-    }
-
-    // Wrap global playUnlock so real server vault openings show the 3D Vault
-    if (!state.wrappedUnlock && typeof global.playUnlock === 'function') {
-      var origUnlock = global.playUnlock;
-      state.wrappedUnlock = true;
-      global.playUnlock = function (vaultId, cardIds) {
-        if (canBoot3D() && openVault(vaultId, cardIds)) return;
-        return origUnlock.apply(this, arguments);
-      };
-    }
-
     // Wrap global playCombat so hits/deaths trigger 3D lunge, hurt-flash, and soul effects
     if (!state.wrappedCombat && typeof global.playCombat === 'function') {
       var origCombat = global.playCombat;

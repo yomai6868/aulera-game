@@ -29,6 +29,55 @@ function renderSkinPickers() {
   });
 }
 
+// The detailed 3D vault, shown right in the shop.
+const vaultViews = {};
+function mountVault3D(id, stage) {
+  if (!window.THREE || !window.BlockboardVaults3D) return;
+  let renderer;
+  try { renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true }); } catch (e) { return; }
+  renderer.setSize(220, 220);
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(42, 1, 0.1, 50);
+  camera.position.set(2.3, 2.9, 3.7);
+  camera.lookAt(0, 0.95, 0);
+  const sun = new THREE.DirectionalLight(0xffffff, 0.8);
+  sun.position.set(3, 5, 4);
+  const model = BlockboardVaults3D.createVaultModel(id);
+  scene.add(new THREE.AmbientLight(0xffffff, 0.75), sun, model.root);
+  stage.className = 'vault-view';
+  stage.innerHTML = '';
+  stage.appendChild(renderer.domElement);
+  vaultViews[id] = model;
+  let last = performance.now();
+  (function frame(now) {
+    requestAnimationFrame(frame);
+    const dt = Math.max(0, Math.min(0.05, (now - last) / 1000));
+    last = now;
+    if (!stage.offsetParent) return;
+    BlockboardVaults3D.updateVault(model, now / 1000, dt);
+    model.root.rotation.y = Math.sin(now / 1800) * 0.35;
+    renderer.render(scene, camera);
+  })(last);
+}
+
+let vaultBusy = false;
+function openShopVault(id) {
+  if (vaultBusy) return;
+  vaultBusy = true;
+  renderShop();
+  Network.send('open-vault', id, res => {
+    if (!res.ok) { vaultBusy = false; return renderShop(); }
+    const model = vaultViews[id];
+    if (model) { model.state = 'opening'; model.stateTime = 0; AudioEngine.playVault(id); }
+    setTimeout(() => {
+      playUnlock(id, res.cards, !!model);
+      if (model) { model.state = 'idle'; model.lidAngle = 0; model.lidPivot.rotation.x = 0; }
+      vaultBusy = false;
+      renderShop();
+    }, model ? 1200 : 0);
+  });
+}
+
 function renderShop() {
   document.querySelectorAll('.key-count').forEach(e => e.textContent = account.keys);
   const vaults = document.getElementById('vault-row');
@@ -37,13 +86,14 @@ function renderShop() {
     box.dataset.vault = id;
     box.innerHTML = `${vaultModel(id)}<h2 class="panel-title">${name}</h2><div>${desc}</div><button class="small-pixel-btn send-btn"></button>`;
     box.querySelector('.vault-stage').onmouseenter = () => AudioEngine.playVault(id);
-    box.querySelector('button').onclick = () => Network.send('open-vault', id, res => res.ok && playUnlock(id, res.cards));
+    box.querySelector('button').onclick = () => openShopVault(id);
     vaults.appendChild(box);
+    mountVault3D(id, box.querySelector('.vault-stage'));
   });
   VAULT_SHOP.forEach(([id, , cost]) => {
     const btn = vaults.querySelector(`[data-vault="${id}"] button`);
     const anything = CARD_CATALOG.some(c => VAULT_RARITIES[id].includes(c.rarity) && c.deckable && !ownsCard(c));
-    btn.disabled = !anything || account.keys < cost;
+    btn.disabled = vaultBusy || !anything || account.keys < cost;
     btn.textContent = anything ? `OPEN: ${cost} KEYS` : `LOCKED: NO NEW CARDS (${cost} KEYS)`;
   });
   const grid = document.getElementById('skin-shop');
@@ -65,11 +115,11 @@ function renderShop() {
 }
 
 // vault drops onto your skin, then cards pop out one click at a time
-function playUnlock(vaultId, cardIds) {
+function playUnlock(vaultId, cardIds, alreadyOpened) {
   const box = make('div', 'unlock');
-  box.innerHTML = `<div class="unlock-card"></div><div class="unlock-drop">${vaultModel(vaultId)}</div><img class="unlock-skin" src="${SKINS[profile.skin]}"><div>CLICK TO CONTINUE</div>`;
+  box.innerHTML = `<div class="unlock-card"></div>${alreadyOpened ? '' : `<div class="unlock-drop">${vaultModel(vaultId)}</div>`}<img class="unlock-skin" src="${SKINS[profile.skin]}"><div>CLICK TO CONTINUE</div>`;
   document.body.appendChild(box);
-  AudioEngine.playVault(vaultId);
+  if (!alreadyOpened) AudioEngine.playVault(vaultId);
   let i = 0, ready = false;
   const show = () => {
     const def = getCardDef(cardIds[i]), slot = box.querySelector('.unlock-card');
@@ -77,7 +127,7 @@ function playUnlock(vaultId, cardIds) {
     AudioEngine.playChime();
     ready = true;
   };
-  setTimeout(show, 1100);
+  setTimeout(show, alreadyOpened ? 100 : 1100);
   box.onclick = () => {
     if (!ready) return;
     if (++i < cardIds.length) show(); else box.remove();
