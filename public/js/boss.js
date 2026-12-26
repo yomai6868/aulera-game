@@ -72,7 +72,7 @@
   };
 
   // castle, dragon, books and lava
-  let scenery = null, marks = null, dragon = null;
+  let framed = null, scenery = null, marks = null, dragon = null;
   function buildCastle() {
     const g = new THREE.Group();
     [[5, 2, 2, 0x6b6b73, 0, 1, 0], [1.4, 3.6, 1.6, 0x5a5a63, -2.8, 1.8, 0], [1.4, 3.6, 1.6, 0x5a5a63, 2.8, 1.8, 0], [1, 1.2, 0.1, 0x1c1917, 0, 0.6, 1.05],
@@ -97,7 +97,8 @@
     engine.setSky('medieval');
     const board = engine.getBoard();
     if (!board) return;
-    if (!scenery?.parent) { engine.resetCamera(gs.layout.width + 5); }
+    // frame the castle once per board; after that the camera belongs to the player
+    if (framed !== board) { framed = board; engine.resetCamera(gs.layout.width + 5); }
     scenery = scenery || buildCastle();
     const first = board.tileToWorld(0, 0), last = board.tileToWorld(gs.layout.width - 1, gs.layout.height - 1);
     scenery.position.set((first.x + last.x) / 2, 0, first.z - 3);
