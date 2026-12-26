@@ -557,7 +557,7 @@ io.on('connection', (socket) => {
     const code = socket.data.roomCode;
     const room = rooms.get(code);
     if (!room || room.game || room.ownerId !== socket.id || !Number.isInteger(value) || value < 0 || value > 50) return;
-    room.stake = value;
+    room.stake = Math.max(5, value); // 5 is the minimum, and anyone can play it
     // the price changed, so humans must ready up again
     room.players.forEach((p) => { if (!p.isBot) p.ready = false; });
     io.to(code).emit('unready');
@@ -757,7 +757,7 @@ io.on('connection', (socket) => {
     const humans = Array.from(room.players.values()).filter(p => !p.isBot);
     if (!room.boss && !player.ready && humans.length === room.players.size) {
       const tokens = humans.map(p => io.sockets.sockets.get(p.id)?.data.token);
-      const error = shop.account(socket.data.token).keys < room.stake ? `YOU NEED ${room.stake} KEYS TO PLAY`
+      const error = shop.account(socket.data.token).keys < room.stake && room.stake > 5 ? `YOU NEED ${room.stake} KEYS TO PLAY`
         : tokens.indexOf(socket.data.token) !== tokens.lastIndexOf(socket.data.token) ? 'SAME BROWSER CANNOT PLAY ITSELF FOR KEYS' : null;
       if (error) {
         socket.emit('system-message', error);
