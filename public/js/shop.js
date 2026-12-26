@@ -172,7 +172,7 @@ Network.on('match-over', ({ winnerId, winnerName, stake, roomCode, roomInstanceI
   // Ignore late results from a room/match the player has already left.
   if (!roomCode || roomCode !== currentRoomCode || roomInstanceId !== currentRoomInstanceId || !matchId || matchId !== currentMatchId) return;
   if (typeof window.closeCardViewer === 'function') window.closeCardViewer();
-  const won = winnerId === Network.getId();
+  const won = winnerId === Network.getId() || winnerId === 'team';
   const box = make('div', 'unlock');
   box.append(make('h1', '', won ? 'YOU WIN!' : `${winnerName} WINS!`), make('div', '', stake ? `${won ? '+' : '-'}${stake} KEYS` : 'NO KEYS AT STAKE'), make('div', '', 'CLICK TO CONTINUE'));
   box.classList.add(won ? 'won' : 'lost');

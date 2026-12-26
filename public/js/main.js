@@ -798,8 +798,8 @@ function getBoardHighlightKinds(snapshot = gameState) {
   for (const key of snapshot.layout.tiles) {
     const [x, y] = key.split(',').map(Number);
     const target = occupied.get(key);
-    const canMove = !target && Cards.reach(def.mp, selected.x, selected.y, x, y, taken);
-    const canAttack = target && target.ownerId !== Network.getId() && selected.attack > 0 &&
+    const canMove = !target && !gameState.lava?.includes(key) && Cards.reach(def.mp, selected.x, selected.y, x, y, taken);
+    const canAttack = target && target.ownerId !== Network.getId() && (!snapshot.boss || target.ownerId === 'dragon') && selected.attack > 0 &&
       Cards.reach(def.ap, selected.x, selected.y, x, y, taken);
     if (canMove) highlights[key] = 'move';
     else if (canAttack) highlights[key] = 'attack';

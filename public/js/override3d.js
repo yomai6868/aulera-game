@@ -614,6 +614,7 @@
     init: init,
     destroy: destroy,
     attack: function (a, t, d, died) { if (state.engine) state.engine.attackUnit(a, String(t), d, died); },
+    engine: function () { return state.engine; },
     getMode: function () { return '3d'; },
     setBiome: function (biomeName, boardSize) {
       if (!state.engine) return;

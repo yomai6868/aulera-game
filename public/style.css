@@ -1193,3 +1193,12 @@ button:not(:disabled):hover { scale: 1.08; }
 .conjured::before { content: ''; position: absolute; bottom: 100%; width: 60px; height: 100vh; background: linear-gradient(transparent, rgba(253, 224, 71, 0.6)); }
 @keyframes heavens { 80% { top: var(--end); opacity: 1; } 100% { top: var(--end); opacity: 0; } }
 #room-screen .room-header { padding-left: 100px; box-sizing: border-box; }
+
+.boss-panel { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; }
+.boss-btn { font-size: 0.75rem; background: #374151; }
+.boss-btn.on { background: #b00020; border-color: #fde047; }
+#room-screen.boss { background: repeating-conic-gradient(#5c0a14 0 25%, #46070f 0 50%) 0 0 / 80px 80px; }
+.boss-fire { display: none; position: absolute; inset: 0; width: 100%; height: 100%; image-rendering: pixelated; pointer-events: none; z-index: 30; }
+#room-screen.boss .boss-fire { display: block; }
+#game-status-text { white-space: pre-line; }
+#game-players-strip { flex-wrap: nowrap; flex-shrink: 0; }

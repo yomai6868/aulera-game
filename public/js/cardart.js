@@ -34,7 +34,7 @@
   const reuse = { chicken: 'chicken', villager: 'villager', creeper: 'creeper', llama: 'llama', evoker: 'evoker', enderman: 'enderman' };
   const old = Object.fromEntries(CARD_CATALOG.map(c => [c.id, c.sprite]));
   CARD_CATALOG.splice(0, CARD_CATALOG.length, ...Object.values(Cards.CARDS).map(c => ({
-    ...c, sprite: old[c.id] || SKINS[reuse[c.id]] || makePixelDataURL(ART[c.id].split('|'), P)
+    ...c, sprite: old[c.id] || SKINS[reuse[c.id]] || (ART[c.id] ? makePixelDataURL(ART[c.id].split('|'), P) : makePixelDataURL(['K......K', 'KRKKKKRK', '.KRRRRK.', 'KRYRRYRK', 'KRRRRRRK', '.KRWWRK.', '..KRRK..', '...KK...'], { K: '#000', R: '#b00020', Y: '#fde047', W: '#fff' }, 8))
   })));
 })();
 

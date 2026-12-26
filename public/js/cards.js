@@ -35,7 +35,15 @@ vex|VEX|illwilled|T|0|1|1|cross2|cross2|50% chance to dodge an attack
 creaking|CREAKING|illwilled|T|0|1|2|cross|cross|Cannot be hurt while its heart is on the board
 blub|BLUB|sifter|S|1|1|1|cross|cross|
 harmonizer|HARMONIZER|sifter|S|6|7|7|circle|cross|
-singer|SINGER|sifter|S|5|4|0|square|none|Heals allies around it 1 HP at the end of your turn`;
+singer|SINGER|sifter|S|5|4|0|square|none|Heals allies around it 1 HP at the end of your turn
+crimson_draconian|CRIMSON DRACONIAN|dragon|T|1|1|1|cross|cross|
+crimson_skeleton|CRIMSON SKELETON|dragon|T|1|1|1|cross|cross|Rises once after falling
+crimson_archer|CRIMSON ARCHER|dragon|T|2|1|1|cross|rook|
+crimson_knight|CRIMSON KNIGHT|dragon|T|3|2|2|bishop|square|
+crimson_shieldbearer|CRIMSON SHIELDBEARER|dragon|T|3|4|1|cross|cross|Allies beside it take 1 less damage
+crimson_priest|CRIMSON PRIEST|dragon|T|3|2|0|cross|none|Heals every dragon troop 1 HP each dragon turn
+crimson_crystal|CRIMSON CRYSTAL|dragon|T|4|3|2|none|none|Blasts a large square each dragon turn
+crimson_prince|CRIMSON PRINCE|dragon|T|5|4|2|cross2|square|Calls a draconian each dragon turn`;
   const RARITY = { C: 'COMMON', R: 'RARE', E: 'EPIC', L: 'LEGENDARY', T: 'CONJURED', S: 'SOUL' };
   const LIMIT = { COMMON: 32, RARE: 16, EPIC: 8, LEGENDARY: 2 };
   const SLOTS = { COMMON: 1, RARE: 2, EPIC: 4, LEGENDARY: 16 };

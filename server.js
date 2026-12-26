@@ -16,6 +16,7 @@ app.get('/', (req, res) => {
 });
 
 const shop = require('./shop');
+const boss = require('./boss');
 // soul shop items: cost in souls and the effect on the card
 const ITEMS = { amethyst_amulet: { cost: 1, hp: 1 } };
 const rooms = new Map();
@@ -24,14 +25,14 @@ const ROOM_SKIN_IDS = ['garden', 'desert', 'snowy', 'nether'];
 // Tells everyone in the room which skin is picked and who owns the room
 function sendRoomInfo(code) {
   const room = rooms.get(code);
-  if (room) io.to(code).emit('room-info', { ownerId: room.ownerId, skin: room.skin, stake: room.stake, quota: room.quota });
+  if (room) io.to(code).emit('room-info', { ownerId: room.ownerId, skin: room.skin, stake: room.stake, quota: room.quota, boss: room.boss, mods: room.mods });
 }
 const CODE_CHARS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
 const PLAYER_COLORS = ['#3b82f6', '#ef4444', '#22c55e', '#eab308'];
 
 const { CARDS: CARD_DEFS, reach } = require('./public/js/cards');
 // souls a fallen card carries, by its class
-const BEARS = { neutral: 1, monster: 0, netherborn: 2, magic: 1, illwilled: 0, ender: 0, sifter: 0 };
+const BEARS = { neutral: 1, monster: 0, netherborn: 2, magic: 1, illwilled: 0, ender: 0, sifter: 0, dragon: 1 };
 const HAND_MAX = 10;
 const pick = (list) => list[Math.floor(Math.random() * list.length)];
 
@@ -41,7 +42,7 @@ function makeUnit(g, ownerId, entry, x, y) {
   const [cardId, heart] = entry.split(':');
   const def = CARD_DEFS[cardId];
   const uid = `u_${g.nextUid++}`;
-  const color = PLAYER_COLORS[Math.max(0, g.turnOrder.indexOf(ownerId)) % 4];
+  const color = ownerId === boss.ID ? '#b00020' : PLAYER_COLORS[Math.max(0, g.turnOrder.indexOf(ownerId)) % 4];
   g.units.set(uid, { uid, cardId, heart, ownerId, color, x, y, hp: def.health, maxHp: def.health, attack: def.attack, actedThisTurn: false });
 }
 
@@ -69,27 +70,32 @@ function effect(code, type, unit, by, dmg = 0) {
 // damage from a card (attack or explosion). Returns true if the victim died.
 function hurt(code, g, victim, amount, by) {
   if (!g.units.has(victim.uid)) return false;
+  if (amount && victim.ownerId === boss.ID && [...g.units.values()].some(u => u !== victim && u.cardId === 'crimson_shieldbearer' && Math.max(Math.abs(u.x - victim.x), Math.abs(u.y - victim.y)) === 1)) amount -= 1;
   if (victim.cardId === 'creaking' && g.units.has(victim.heart)) amount = 0;
   if (amount && victim.cardId === 'zpiglin') {
     g.units.forEach((u) => { if (u.cardId === 'zpiglin' && u !== victim) u.attack = CARD_DEFS.zpiglin.attack + 1; });
   }
   victim.hp -= amount;
+  if (victim.hp <= 0 && victim.cardId === 'crimson_skeleton' && !victim.revived) { victim.hp = 1; victim.revived = true; }
   const dead = victim.hp <= 0;
   effect(code, dead ? 'death' : 'hit', victim, by, amount);
   if (dead) die(code, g, victim, by);
+  if (amount && by && victim.enchants?.includes('thorns') && !by.enchants?.includes('thorns')) hurt(code, g, by, amount, victim);
   return dead;
 }
 
 function die(code, g, victim, by) {
   g.units.delete(victim.uid);
   const owner = victim.ownerId;
-  if (by && by.ownerId !== owner) {
+  if (by && boss.side(g, by.ownerId) !== boss.side(g, owner)) {
     const cls = CARD_DEFS[by.cardId].cls;
     const gain = BEARS[CARD_DEFS[victim.cardId].cls] + (cls === 'magic' ? 1 : 0);
     g.souls[by.ownerId] = (g.souls[by.ownerId] || 0) + gain;
-    if (g.souls[by.ownerId] >= g.quota) endMatch(code, by.ownerId);
+    const won = g.boss ? boss.winner(g) : (g.souls[by.ownerId] >= g.quota && by.ownerId);
+    if (won) endMatch(code, won);
   }
   const id = victim.cardId;
+  if (g.boss && owner === boss.ID && boss.onTroopDeath(g)) io.to(code).emit('boss-roar');
   if (id === 'vampire') conjure(g, owner, pick(g.decks[owner]));
   if (id === 'camel_husk') conjure(g, owner, 'camel');
   if (id === 'zombie_nautilus') conjure(g, owner, 'nautilus');
@@ -120,11 +126,12 @@ function resolveAttack(code, g, attacker, target) {
     // step into the emptied tile only if the card could have walked there
     if (dead && g.units.has(attacker.uid) && !getUnitAt(g, spot.x, spot.y) && canReach(g, def.mp, attacker, spot.x, spot.y)) {
       Object.assign(attacker, spot);
+      boss.pickUp(g, attacker);
     }
   }
   if (def.id === 'chicken' && g.units.has(attacker.uid)) {
     const hops = [[1, 0], [-1, 0], [0, 1], [0, -1]].map(([a, b]) => ({ x: attacker.x + a, y: attacker.y + b }))
-      .filter(t => g.tileSet.has(`${t.x},${t.y}`) && !getUnitAt(g, t.x, t.y));
+      .filter(t => g.tileSet.has(`${t.x},${t.y}`) && !g.lava?.has(`${t.x},${t.y}`) && !getUnitAt(g, t.x, t.y));
     if (hops.length) Object.assign(attacker, pick(hops));
   }
   sendPrivateHands(rooms.get(code));
@@ -222,7 +229,8 @@ function getGameSnapshot(room) {
     roomInstanceId: room.instanceId,
     matchId: g.matchId,
     layout: g.layout,
-    roomSkin: room.skin,
+    roomSkin: g.boss ? 'snowy' : room.skin,
+    boss: g.boss, books: g.books, lava: [...g.lava],
     soulQuota: g.quota,
     turnNumber: g.turnNumber,
     timeLeft: g.timeLeft ?? TURN_DURATION_SEC,
@@ -230,8 +238,8 @@ function getGameSnapshot(room) {
       const p = room.players.get(id);
       return {
         id,
-        name: p ? p.name : 'Player',
-        skin: p ? p.skin : 'cat',
+        name: id === boss.ID ? 'RED DRAGON' : p ? p.name : 'Player',
+        skin: id === boss.ID ? 'dragon' : p ? p.skin : 'cat',
         isBot: Boolean(p && p.isBot),
         color: PLAYER_COLORS[idx % PLAYER_COLORS.length],
         emeralds: g.emeralds[id] ?? 1,
@@ -275,8 +283,11 @@ function endMatch(code, winnerId) {
   if (!g || g.over) return;
   g.over = true;
   clearRoomTimer(code);
-  g.turnOrder.forEach(id => shop.settle(io, id, id === winnerId, g.stake));
-  const winnerName = room.players.get(winnerId)?.name || 'PLAYER';
+  if (g.boss) {
+    g.stake = winnerId === 'team' ? 5 + 2 * Object.values(g.mods).filter(Boolean).length : 0;
+    boss.humans(g).forEach(id => shop.settle(io, id, true, g.stake));
+  } else g.turnOrder.forEach(id => shop.settle(io, id, id === winnerId, g.stake));
+  const winnerName = winnerId === boss.ID ? 'THE RED DRAGON' : room.players.get(winnerId)?.name || 'PLAYER';
   // wait for the takedown animation before closing the board
   setTimeout(() => {
     // The room code may be reused after a room is deleted. Never let a delayed
@@ -305,8 +316,12 @@ function finishTurn(code, actorId) {
     });
   });
 
+  if (currentId === boss.ID) {
+    boss.endTurn(g);
+    io.to(code).emit('boss-roar');
+  }
   const deck = g.decks[currentId];
-  if ((g.hands[currentId] || []).length < 8) {
+  if (currentId !== boss.ID && (g.hands[currentId] || []).length < 8) {
     const drawId = deck[g.turnNumber % deck.length] || 'pig';
     g.hands[currentId].push(drawId);
   }
@@ -323,6 +338,14 @@ function finishTurn(code, actorId) {
     if (u.cardId === 'creaking_heart' && u.ownerId === g.turnOrder[g.turnIndex]) conjure(g, u.ownerId, `creaking:${u.uid}`);
   });
 
+  if (g.turnOrder[g.turnIndex] === boss.ID) {
+    boss.startTurn(g, {
+      makeUnit: (id, t) => makeUnit(g, boss.ID, id, t.x, t.y),
+      hurt: (victim, amount, by) => hurt(code, g, victim, amount, by)
+    });
+  }
+  if (g.over) return io.to(code).emit('game-updated', getGameSnapshot(room));
+
   io.to(code).emit('game-updated', getGameSnapshot(room));
   sendPrivateHands(room);
   startTurnTimer(code);
@@ -336,7 +359,7 @@ function runBotStep(code, botId) {
   if (g.over || g.turnOrder[g.turnIndex] !== botId) return;
 
   const botUnits = Array.from(g.units.values()).filter(u => u.ownerId === botId);
-  const enemies = Array.from(g.units.values()).filter(u => u.ownerId !== botId);
+  const enemies = Array.from(g.units.values()).filter(u => boss.side(g, u.ownerId) !== boss.side(g, botId));
 
   // 1. Moderately smart attack: prioritize killable enemies in range, else any enemy in range
   for (const u of botUnits) {
@@ -348,6 +371,7 @@ function runBotStep(code, botId) {
       const target = targets[0];
       resolveAttack(code, g, u, target);
       u.actedThisTurn = true;
+      boss.pickUp(g, u);
       io.to(code).emit('game-updated', getGameSnapshot(room));
       setTimeout(() => runBotStep(code, botId), 450);
       return;
@@ -362,7 +386,7 @@ function runBotStep(code, botId) {
     let bestDist = Infinity;
     for (const key of g.tileSet) {
       const [nx, ny] = key.split(',').map(Number);
-      if (getUnitAt(g, nx, ny) || !canReach(g, def.mp, u, nx, ny)) continue;
+      if (g.lava.has(key) || getUnitAt(g, nx, ny) || !canReach(g, def.mp, u, nx, ny)) continue;
       const d = enemies.length ? Math.min(...enemies.map(e => Math.abs(e.x - nx) + Math.abs(e.y - ny))) : 0;
       if (d < bestDist) {
         bestDist = d;
@@ -391,7 +415,7 @@ function runBotStep(code, botId) {
     let bestScore = Infinity;
     for (const key of g.tileSet) {
       const [tx, ty] = key.split(',').map(Number);
-      if (getUnitAt(g, tx, ty)) continue;
+      if (g.lava.has(key) || g.books.some(b => b.x === tx && b.y === ty) || getUnitAt(g, tx, ty)) continue;
       const dist = enemies.length > 0
         ? Math.min(...enemies.map(e => Math.abs(e.x - tx) + Math.abs(e.y - ty)))
         : Math.abs(tx - Math.floor(g.layout.width / 2)) + Math.abs(ty - Math.floor(g.layout.height / 2));
@@ -421,7 +445,7 @@ function scheduleBotTurnIfNeeded(code) {
   const g = room.game;
   const currentId = g.turnOrder[g.turnIndex];
   const player = room.players.get(currentId);
-  if (player && player.isBot) {
+  if (currentId === boss.ID || (player && player.isBot)) {
     setTimeout(() => runBotStep(code, currentId), 650);
   }
 }
@@ -430,24 +454,30 @@ function startMatch(code) {
   const room = rooms.get(code);
   if (!room) return;
   const turnOrder = Array.from(room.players.keys()).slice(0, 4);
-  const layout = buildBoardLayout(turnOrder.length);
+  const layout = buildBoardLayout(room.boss ? (turnOrder.length <= 2 ? 3 : 4) : turnOrder.length);
 
   const emeralds = {};
   const hands = {};
   turnOrder.forEach((id) => {
+    if (id === boss.ID) return;
     emeralds[id] = 1;
     const p = room.players.get(id);
     const deck = (p && Array.isArray(p.deck) && p.deck.length > 0) ? p.deck : Array(8).fill('pig');
     hands[id] = deck.slice(0, 5);
   });
 
-  const ranked = turnOrder.every(id => !room.players.get(id).isBot);
+  if (room.boss) turnOrder.push(boss.ID);
+  const ranked = !room.boss && turnOrder.every(id => !room.players.get(id)?.isBot);
   room.game = {
     matchId: `${room.instanceId}:${nextMatchId++}`,
     stake: ranked ? room.stake : 0,
     souls: {},
-    decks: Object.fromEntries(turnOrder.map(id => [id, [...(room.players.get(id).deck || ['pig'])]])),
+    decks: Object.fromEntries(turnOrder.map(id => [id, [...(room.players.get(id)?.deck || ['pig'])]])),
     quota: room.quota,
+    boss: !!room.boss,
+    mods: { ...room.mods },
+    books: [],
+    lava: new Set(),
     layout,
     tileSet: new Set(layout.tiles),
     turnOrder,
@@ -650,6 +680,18 @@ io.on('connection', (socket) => {
     cb({ ok: true });
   });
 
+  socket.on('set-boss', ({ boss: on, mods } = {}) => {
+    const code = socket.data.roomCode;
+    const room = rooms.get(code);
+    if (!room || room.game || room.ownerId !== socket.id) return;
+    room.boss = !!on;
+    room.mods = { enchant: !!mods?.enchant, lava: !!mods?.lava };
+    room.players.forEach((p) => { if (!p.isBot) p.ready = false; });
+    sendRoomInfo(code);
+    io.to(code).emit('unready');
+    io.to(code).emit('players-updated', getPlayers(code));
+  });
+
   socket.on('add-bot', (cb) => {
     const code = socket.data.roomCode;
     const room = rooms.get(code);
@@ -713,7 +755,7 @@ io.on('connection', (socket) => {
 
     // ranked = no bots: every human needs the stake, and each needs their own account
     const humans = Array.from(room.players.values()).filter(p => !p.isBot);
-    if (!player.ready && humans.length === room.players.size) {
+    if (!room.boss && !player.ready && humans.length === room.players.size) {
       const tokens = humans.map(p => io.sockets.sockets.get(p.id)?.data.token);
       const error = shop.account(socket.data.token).keys < room.stake ? `YOU NEED ${room.stake} KEYS TO PLAY`
         : tokens.indexOf(socket.data.token) !== tokens.lastIndexOf(socket.data.token) ? 'SAME BROWSER CANNOT PLAY ITSELF FOR KEYS' : null;
@@ -727,7 +769,7 @@ io.on('connection', (socket) => {
     const players = getPlayers(code);
     io.to(code).emit('players-updated', players);
 
-    const allReady = players.length >= 2 && players.every(p => p.ready);
+    const allReady = players.length >= (room.boss ? 1 : 2) && players.every(p => p.ready);
     if (allReady) {
       io.to(code).emit('system-message', 'EVERYONE IS SUITED UP! STARTING MATCH...');
       startMatch(code);
@@ -758,8 +800,8 @@ io.on('connection', (socket) => {
     const def = CARD_DEFS[cardId.split(':')[0]];
     if (!def) return;
 
-    if (!g.tileSet.has(`${x},${y}`) || getUnitAt(g, x, y)) {
-      if (cb) cb({ ok: false, error: 'Tile occupied' });
+    if (!g.tileSet.has(`${x},${y}`) || getUnitAt(g, x, y) || g.lava.has(`${x},${y}`) || g.books.some(b => b.x === x && b.y === y)) {
+      if (cb) cb({ ok: false, error: 'That tile is blocked' });
       return;
     }
     if ((g.emeralds[socket.id] || 0) < def.cost) {
@@ -806,8 +848,8 @@ io.on('connection', (socket) => {
     }
 
     if (target) {
-      if (target.ownerId === socket.id) {
-        if (cb) cb({ ok: false, error: 'Cannot attack own card' });
+      if (boss.side(g, target.ownerId) === boss.side(g, socket.id)) {
+        if (cb) cb({ ok: false, error: 'Cannot attack your own side' });
         return;
       }
       if (!unit.attack || !canReach(g, def.ap, unit, tx, ty)) {
@@ -817,13 +859,14 @@ io.on('connection', (socket) => {
       resolveAttack(code, g, unit, target);
       unit.actedThisTurn = true;
     } else {
-      if (!canReach(g, def.mp, unit, tx, ty)) {
+      if (g.lava.has(`${tx},${ty}`) || !canReach(g, def.mp, unit, tx, ty)) {
         if (cb) cb({ ok: false, error: 'Out of movement range' });
         return;
       }
       unit.x = tx;
       unit.y = ty;
       unit.actedThisTurn = true;
+      boss.pickUp(g, unit);
     }
 
     io.to(code).emit('game-updated', getGameSnapshot(room));
