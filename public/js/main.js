@@ -843,7 +843,6 @@ function renderGameBoard() {
     ? `TURN ${turnNumber}: YOUR TURN`
     : `TURN ${turnNumber}: ${turnPlayer ? turnPlayer.name : 'WAITING'}`;
 
-  applyRoomSkin(gameState.roomSkin);
   window.Blockboard3D?.syncFromState(gameState);
 }
 

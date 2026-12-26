@@ -82,6 +82,10 @@
       fogColor: 0xd2e4f5,
       ambientTint: 0xeaf4ff
     },
+    castle: {
+      id: 'castle', label: 'Castle', tileA: 'castle_a', tileB: 'castle_b', side: 'castle_side',
+      plinthColor: 0x2b2a2e, skirtColor: 0x4a4f45, fogColor: 0x23222c, ambientTint: 0xb9b7c4
+    },
     nether: {
       id: 'nether',
       label: 'Nether',
@@ -303,6 +307,32 @@
     return g;
   }
 
+  function makeMedievalProp(roll) {
+    var g = new THREE.Group();
+    var box = function (w, h, d, color, x, y, z) { addBox(g, w, h, d, color, x, y, z); };
+    if (roll < 0.28) { // ruined wall
+      box(1.3, 0.5, 0.35, 0x66666c, 0, 0.25, 0);
+      [-0.5, 0, 0.5].forEach(function (x, i) { box(0.28, 0.22 + i * 0.1, 0.35, 0x57575e, x, 0.6, 0); });
+    } else if (roll < 0.45) { // watchtower
+      box(0.7, 1.5, 0.7, 0x5c5c64, 0, 0.75, 0);
+      box(0.9, 0.2, 0.9, 0x47474f, 0, 1.6, 0);
+      box(0.55, 0.45, 0.55, 0x5e2a2e, 0, 1.92, 0);
+    } else if (roll < 0.65) { // banner
+      box(0.09, 1.5, 0.09, 0x3f342a, 0, 0.75, 0);
+      box(0.5, 0.7, 0.05, 0x6e2b32, 0.28, 1.1, 0);
+      box(0.16, 0.16, 0.07, 0xa8925a, 0.28, 1.15, 0);
+    } else if (roll < 0.82) { // torch
+      box(0.12, 0.7, 0.12, 0x3f342a, 0, 0.35, 0);
+      box(0.2, 0.22, 0.2, 0xd9822b, 0, 0.8, 0);
+      box(0.1, 0.16, 0.1, 0xf2c14e, 0, 0.98, 0);
+    } else { // dead tree
+      box(0.22, 1.1, 0.22, 0x3b332d, 0, 0.55, 0);
+      box(0.7, 0.1, 0.1, 0x3b332d, 0.3, 0.85, 0);
+      box(0.55, 0.1, 0.1, 0x3b332d, -0.25, 1.1, 0);
+    }
+    return g;
+  }
+
   function buildPropsRing(biomeId, boardSize, animatedList) {
     var rng = mulberry32(boardSize * 101 + biomeId.charCodeAt(0) * 17 + biomeId.charCodeAt(1) * 31);
     var group = new THREE.Group();
@@ -332,7 +362,9 @@
 
       var prop;
       var roll = rng();
-      if (biomeId === 'garden') {
+      if (biomeId === 'castle') {
+        prop = makeMedievalProp(roll);
+      } else if (biomeId === 'garden') {
         if (roll < 0.45) prop = makeGardenTree(rng);
         else if (roll < 0.78) prop = makeFlowerPatch(rng);
         else prop = makeFenceRun(3);

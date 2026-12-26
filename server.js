@@ -229,7 +229,7 @@ function getGameSnapshot(room) {
     roomInstanceId: room.instanceId,
     matchId: g.matchId,
     layout: g.layout,
-    roomSkin: g.boss ? 'snowy' : room.skin,
+    roomSkin: g.boss ? 'castle' : room.skin,
     boss: g.boss, books: g.books, lava: [...g.lava],
     soulQuota: g.quota,
     turnNumber: g.turnNumber,

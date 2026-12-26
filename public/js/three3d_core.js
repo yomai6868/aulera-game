@@ -8,6 +8,8 @@
   'use strict';
 
   var SKY_PRESETS = {
+    medieval: { bg: 0x1d1b26, fog: 0x1d1b26, sunColor: 0xe6e0ee, sunInt: 0.85, hemiSky: 0xb9b6c8, hemiGround: 0x55504c,
+      hemiInt: 0.85, showStars: true, moonVisible: true, sunMeshColor: 0xffffff, windColor: 0x8a8794, windOpacity: 0.2 },
     day: {
       bg: 0x8dc9eb,
       fog: 0xaad8e6,

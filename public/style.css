@@ -1202,3 +1202,4 @@ button:not(:disabled):hover { scale: 1.08; }
 #room-screen.boss .boss-fire { display: block; }
 #game-status-text { white-space: pre-line; }
 #game-players-strip { flex-wrap: nowrap; flex-shrink: 0; }
+#room-screen.boss .room-skins .panel-title, #room-screen.boss #room-skin-picker { display: none; }

@@ -90,11 +90,11 @@
   function decorate(gs) {
     const engine = window.Blockboard3D?.engine();
     const canvas = document.getElementById('board-3d-canvas');
-    if (canvas) canvas.style.filter = gs.boss ? 'saturate(0.6) brightness(1.1)' : '';
+    if (canvas) canvas.style.filter = gs.boss ? 'brightness(1.1)' : '';
     if (!engine) return;
     if (scenery) engine.scene.remove(scenery, marks);
     if (!gs.boss) { engine.setSky('day'); scenery = null; return; }
-    engine.setSky('night');
+    engine.setSky('medieval');
     const board = engine.getBoard();
     if (!board) return;
     if (!scenery?.parent) { engine.resetCamera(gs.layout.width + 5); }

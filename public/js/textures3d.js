@@ -334,6 +334,9 @@
         case 'snowy_a': return makeNoisyTile('snowy_a', '#eaf4ff', 8, 6, 7, '#d4e5f7', 0.12);
         case 'snowy_b': return makeNoisyTile('snowy_b', '#d8e9fa', 8, 6, 8, '#eef6ff', 0.10);
         case 'snowy_side': return makeNoisyTile('snowy_side', '#5a6e82', 9, 6, 9, '#7a94ad', 0.14);
+        case 'castle_a': return makeNoisyTile('castle_a', '#77767c', 12, 8, 13, '#66656c', 0.14);
+        case 'castle_b': return makeNoisyTile('castle_b', '#68676e', 12, 8, 14, '#7f7e84', 0.12);
+        case 'castle_side': return makeNoisyTile('castle_side', '#45444b', 10, 6, 15, '#37363d', 0.14);
         case 'nether_a': return makeNoisyTile('nether_a', '#7c2b2c', 14, 9, 10, '#5c1d1f', 0.16);
         case 'nether_b': return makeNoisyTile('nether_b', '#662225', 14, 9, 11, '#8e3434', 0.12);
         case 'nether_side': return makeNoisyTile('nether_side', '#3c1f24', 10, 6, 12, '#5e2329', 0.15);
