@@ -203,13 +203,6 @@
       return b;
     }
 
-    var modeBtn = mkBtn('3D: ON', 'Toggle 3D / 2D Classic Board', function (b) {
-      setEnabled(!state.enabled);
-      b.textContent = state.enabled ? '3D: ON' : '2D CLASSIC';
-      b.classList.toggle('bb3d-btn--emerald', state.enabled);
-    });
-    modeBtn.classList.add('bb3d-btn--emerald');
-
     mkBtn('TOP', 'Bird\'s-Eye Camera', function () {
       if (state.engine) state.engine.setBirdsEye();
     });
@@ -256,27 +249,7 @@
       if (state.engine) {
         setTimeout(function () { if (state.engine) state.engine.resize(); }, 20);
       }
-    } else {
-      state.canvas.style.display = 'none';
-      if (state.hoverTag) state.hoverTag.style.display = 'none';
-      state.viewport.style.position = state.savedViewportPos;
-      state.viewport.style.overflow = state.savedViewportOverflow;
-      state.viewport.style.padding = state.savedViewportPadding;
-      if (state.lawn) {
-        state.lawn.setAttribute('style', state.savedLawnStyle);
-      }
     }
-  }
-
-  function setEnabled(flag) {
-    state.enabled = !!flag;
-    applyLayoutMode();
-    if (state.enabled) scheduleSync();
-  }
-
-  function toggleMode() {
-    setEnabled(!state.enabled);
-    return state.enabled;
   }
 
   function mountCanvas() {
@@ -391,171 +364,33 @@
 
     for (var oldUid in state.domUnits) {
       if (!seen[oldUid]) {
-        state.engine.removeUnit(oldUid, false);
+        var gone = state.engine.getUnits()[oldUid];
+        if (!gone || !gone.dying) state.engine.removeUnit(oldUid, false);
         delete state.domUnits[oldUid];
       }
     }
 
-    // The state-derived map is authoritative for 2D and 3D highlights alike.
-    // This prevents hover/DOM rebuild timing from leaving random lawn tiles blue.
-    var boardEl = state.gameBoard || document.getElementById('game-board');
-    var tiles = boardEl ? boardEl.querySelectorAll('.board-tile[data-key]') : [];
-    var highlightKinds = typeof global.getBoardHighlightKinds === 'function'
-      ? global.getBoardHighlightKinds(gs)
-      : null;
-    state.tileCoords = {};
+    var kinds = global.getBoardHighlightKinds(gs);
     if (board) board.clearHighlights();
-    for (var ti = 0; ti < tiles.length; ti++) {
-      var tile = tiles[ti];
-      var parts = String(tile.dataset.key || '').split(',');
-      var gx = parseInt(parts[0], 10);
-      var gz = parseInt(parts[1], 10);
-      if (isNaN(gx) || isNaN(gz)) continue;
-      var key = gx + ',' + gz;
-      state.tileCoords[key] = tile;
-      if (!board) continue;
-      var kind = highlightKinds && highlightKinds[key];
-      if (kind === 'move') board.setTileHighlight(gx, gz, 'move');
-      else if (kind === 'attack') board.setTileHighlight(gx, gz, 'attack');
-      else if (kind === 'spawn') board.setTileHighlight(gx, gz, 'spawn');
-      else if (tile.querySelector('[data-uid].selected')) board.setTileHighlight(gx, gz, 'select');
-    }
+    units.forEach(function (u) {
+      var e = state.engine.getUnits()[String(u.uid)];
+      if (e) e.targetable = kinds[u.x + ',' + u.y] === 'attack';
+    });
+    Object.keys(kinds).forEach(function (k) {
+      var p = k.split(',');
+      if (board && kinds[k] === 'move') board.setTileHighlight(+p[0], +p[1], 'move');
+    });
     return true;
   }
 
   function syncFromDOM() {
-    if (!state.engine || !state.enabled) return;
-    var currentSnapshot = global.gameState;
-    if (currentSnapshot && currentSnapshot.layout && Array.isArray(currentSnapshot.units)) {
-      syncFromState(currentSnapshot);
-      return;
-    }
-    var boardEl = state.gameBoard || document.getElementById('game-board');
-    if (!boardEl) return;
-
-    var tiles = boardEl.querySelectorAll('.board-tile[data-key]');
-    if (!tiles.length) return;
-
-    var maxX = 0, maxY = 0;
-    state.tileCoords = {};
-    var tileData = [];
-    for (var i = 0; i < tiles.length; i++) {
-      var el = tiles[i];
-      var key = el.dataset.key || '';
-      var parts = key.split(',');
-      if (parts.length !== 2) continue;
-      var gx = parseInt(parts[0], 10);
-      var gz = parseInt(parts[1], 10);
-      if (isNaN(gx) || isNaN(gz)) continue;
-      if (gx > maxX) maxX = gx;
-      if (gz > maxY) maxY = gz;
-      state.tileCoords[gx + ',' + gz] = el;
-      tileData.push({ el: el, gx: gx, gz: gz });
-    }
-
-    var size = Math.max(maxX + 1, maxY + 1, 4);
-    var biome = detectBiome();
-    if (biome !== state.curBiome || size !== state.curBoardSize) {
-      state.curBiome = biome;
-      state.curBoardSize = size;
-      state.engine.setBiomeBoard(biome, size);
-      state.domUnits = {};
-    }
-
-    var board = state.engine.getBoard();
-    if (board) {
-      board.clearHighlights('move');
-      board.clearHighlights('attack');
-      board.clearHighlights('spawn');
-      board.clearHighlights('select');
-    }
-
-    var seen = {};
-    for (var j = 0; j < tileData.length; j++) {
-      var td = tileData[j];
-      var cls = td.el.classList;
-      if (board) {
-        if (cls.contains('move-highlight')) board.setTileHighlight(td.gx, td.gz, 'move');
-        else if (cls.contains('attack-highlight')) board.setTileHighlight(td.gx, td.gz, 'attack');
-        else if (cls.contains('place-highlight')) board.setTileHighlight(td.gx, td.gz, 'spawn');
-      }
-
-      var cardEl = td.el.querySelector('[data-uid]');
-      if (cardEl) {
-        var uid = String(cardEl.dataset.uid);
-        seen[uid] = true;
-        var isSelected = cardEl.classList.contains('selected');
-        if (isSelected && board) board.setTileHighlight(td.gx, td.gz, 'select');
-
-        var ownerColor = parseCssColor(cardEl.style.borderColor || cardEl.style.getPropertyValue('--border'), '#2ed86c');
-        var cardName = parseCardNameFromEl(cardEl);
-        var stats = parseBadgeStats(cardEl);
-
-        // Prefer authoritative global gameState when available for exact HP/ATK/cardId
-        if (global.gameState && Array.isArray(global.gameState.units)) {
-          for (var gi = 0; gi < global.gameState.units.length; gi++) {
-            var gu = global.gameState.units[gi];
-            if (String(gu.uid) === uid) {
-              cardName = resolveCardName(gu.cardId || cardName);
-              ownerColor = parseCssColor(gu.color, ownerColor);
-              stats.atk = gu.attack !== undefined ? gu.attack : stats.atk;
-              stats.hp = (gu.cardId === 'creaking' && global.gameState.units.some(function (h) { return h.uid === gu.heart; }))
-                ? '\u221e'
-                : (gu.hp !== undefined ? gu.hp : stats.hp);
-              break;
-            }
-          }
-        }
-
-        var prev = state.domUnits[uid];
-        if (!prev || prev.cardName !== cardName) {
-          state.engine.spawnUnit(uid, cardName, td.gx, td.gz, {
-            ownerColor: ownerColor,
-            hp: stats.hp,
-            atk: stats.atk
-          });
-        } else {
-          if (prev.gx !== td.gx || prev.gz !== td.gz) {
-            state.engine.moveUnit(uid, td.gx, td.gz);
-          }
-          var eu = state.engine.getUnits()[uid];
-          if (eu && eu.model && eu.model.setStats && (prev.hp !== stats.hp || prev.atk !== stats.atk)) {
-            eu.model.setStats(stats.hp, stats.atk);
-          }
-        }
-        state.domUnits[uid] = { gx: td.gx, gz: td.gz, hp: stats.hp, atk: stats.atk, cardName: cardName, ownerColor: ownerColor };
-      }
-    }
-
-    for (var oldUid in state.domUnits) {
-      if (!seen[oldUid]) {
-        state.engine.removeUnit(oldUid, false);
-        delete state.domUnits[oldUid];
-      }
-    }
+    if (global.gameState) syncFromState(global.gameState);
   }
 
   function handleBoardTileClick(gx, gz) {
-    // Use the same authoritative action dispatcher as the classic board. Do not
-    // synthesize clicks on hidden DOM elements: those can lose selection state
-    // and used to open the card inspector during ordinary combat clicks.
-    if (typeof global.handleGameBoardTileClick === 'function') {
-      global.handleGameBoardTileClick(Number(gx), Number(gz));
-      return;
-    }
-
-    // Compatibility fallback while the main game script is still initializing.
-    var tileEl = state.tileCoords[gx + ',' + gz];
-    if (!tileEl) {
-      var boardEl = document.getElementById('game-board');
-      if (boardEl) tileEl = boardEl.querySelector('.board-tile[data-key="' + gx + ',' + gz + '"]');
-    }
-    if (tileEl && typeof tileEl.click === 'function') tileEl.click();
+    global.handleGameBoardTileClick(gx, gz);
   }
 
-  // --------------------------------------------------------------------------
-  // Interactive 3D Vault Overlay (works cleanly over #shop-screen or anywhere)
-  // --------------------------------------------------------------------------
   function ensureVaultCanvas(overlay) {
     var stage = document.getElementById('bb3d-vault-stage');
     if (!stage) {
@@ -675,30 +510,6 @@
   }
 
   function bindShopVaultHooks() {
-    // Wrap global playCombat so hits/deaths trigger 3D lunge, hurt-flash, and soul effects
-    if (!state.wrappedCombat && typeof global.playCombat === 'function') {
-      var origCombat = global.playCombat;
-      state.wrappedCombat = true;
-      global.playCombat = function (payload) {
-        try {
-          if (state.engine && state.enabled && payload) {
-            if (payload.type === 'hit' && payload.uid) {
-              var u = state.engine.getUnits()[String(payload.uid)];
-              if (u && u.model) {
-                global.BlockboardModels3D.triggerHurtFlash(u.model, 0.28);
-                state.engine.addScreenShake(0.18);
-                if (global.BlockboardAudio3D) global.BlockboardAudio3D.playHit();
-              }
-            } else if (payload.type === 'death' && payload.uid) {
-              state.engine.spawnSoul(payload.x, payload.y);
-              state.engine.removeUnit(String(payload.uid), true);
-              delete state.domUnits[String(payload.uid)];
-            }
-          }
-        } catch (_) {}
-        return origCombat.apply(this, arguments);
-      };
-    }
   }
 
   function observeScreens() {
@@ -725,12 +536,6 @@
       state.observers.push(obs);
     });
 
-    var boardEl = document.getElementById('game-board');
-    if (boardEl) {
-      var bObs = new MutationObserver(scheduleSync);
-      bObs.observe(boardEl, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'data-uid', 'data-key', 'style'] });
-      state.observers.push(bObs);
-    }
     var lawnEl = document.getElementById('lawn');
     if (lawnEl) {
       var lObs = new MutationObserver(scheduleSync);
@@ -808,9 +613,8 @@
     VERSION: VERSION,
     init: init,
     destroy: destroy,
-    setEnabled: setEnabled,
-    toggleMode: toggleMode,
-    getMode: function () { return state.enabled ? '3d' : '2d'; },
+    attack: function (a, t, d, died) { if (state.engine) state.engine.attackUnit(a, String(t), d, died); },
+    getMode: function () { return '3d'; },
     setBiome: function (biomeName, boardSize) {
       if (!state.engine) return;
       state.curBiome = global.BlockboardBiomes3D.normalizeBiome(biomeName);

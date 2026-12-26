@@ -296,6 +296,7 @@
         disposeFx(soulFx);
       }
       deathBursts = [];
+      poofs = [];
       souls = [];
       if (boardRef && typeof boardRef.clearHighlights === 'function') boardRef.clearHighlights();
       hoveredKey = null;
@@ -341,6 +342,17 @@
       if (global.BlockboardAudio3D) global.BlockboardAudio3D.playHop();
     }
 
+    function tint(u, color, k) {
+      u.model.rig.traverse(function (o) {
+        if (!o.isMesh || !o.material || Array.isArray(o.material)) return;
+        if (!o.userData.own) {
+          o.material = o.material.clone();
+          o.userData.own = { c: o.material.color.clone() };
+        }
+        o.material.color.copy(o.userData.own.c).lerp(new THREE.Color(color), k);
+      });
+    }
+
     function attackUnit(attackerId, targetId, damage, died) {
       var atk = units[attackerId];
       var tgt = units[targetId];
@@ -359,34 +371,27 @@
       }
       if (tgt) {
         global.BlockboardModels3D.triggerHurtFlash(tgt.model, 0.28);
-        addScreenShake(0.18);
+        addScreenShake(0.12 + (damage || 0) * 0.12);
+        tgt.hitT = 0.45;
+        tgt.dying = died;
         if (global.BlockboardAudio3D) global.BlockboardAudio3D.playHit();
         if (died) {
-          setTimeout(function () { removeUnit(targetId, true); }, 140);
+          setTimeout(function () { removeUnit(targetId, true); }, 450);
         }
       }
     }
 
     // A compact 3D pulse replaces the old 2D card-tearing / voxel-shatter effect.
+    var poofs = [];
     function spawnDeathBurst(x, z) {
-      var root = new THREE.Group();
-      root.position.set(x, 0.04, z);
-
-      var ring = new THREE.Mesh(
-        new THREE.TorusGeometry(0.20, 0.035, 5, 16),
-        new THREE.MeshBasicMaterial({ color: 0x8cecff, transparent: true, opacity: 0.9, depthWrite: false })
-      );
-      ring.rotation.x = Math.PI / 2;
-      root.add(ring);
-
-      var flash = new THREE.Mesh(
-        new THREE.IcosahedronGeometry(0.18, 1),
-        new THREE.MeshBasicMaterial({ color: 0x59dfff, wireframe: true, transparent: true, opacity: 0.72, depthWrite: false })
-      );
-      flash.position.y = 0.40;
-      root.add(flash);
-      deathFxGroup.add(root);
-      deathBursts.push({ root: root, ring: ring, flash: flash, age: 0, duration: 0.44 });
+      // white smoke poof
+      for (var i = 0; i < 22; i++) {
+        var p = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.13, 0.13), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true }));
+        p.position.set(x, 0.35, z);
+        p.userData = { v: new THREE.Vector3(Math.random() - 0.5, Math.random() * 0.8, Math.random() - 0.5).multiplyScalar(2.2), age: 0 };
+        deathFxGroup.add(p);
+        poofs.push(p);
+      }
     }
 
     // Souls use the authoritative board tile coordinates from the server, not DOM rectangles.
@@ -714,7 +719,7 @@
       if (camState.shakeAmt > 0.002) {
         sx = (Math.random() - 0.5) * camState.shakeAmt;
         sy = (Math.random() - 0.5) * camState.shakeAmt;
-        camState.shakeAmt *= Math.exp(-12 * dt);
+        camState.shakeAmt *= Math.exp(-7 * dt);
       } else {
         camState.shakeAmt = 0;
       }
@@ -738,6 +743,19 @@
         starMat.size = 0.42 + Math.sin(elapsed * 2.5) * 0.10;
       }
 
+      poofs = poofs.filter(function (p) {
+        var d = p.userData;
+        d.age += dt;
+        p.position.addScaledVector(d.v, dt);
+        d.v.multiplyScalar(Math.exp(-3 * dt));
+        p.scale.setScalar(1 + d.age * 1.6);
+        p.material.opacity = Math.max(0, 1 - d.age / 0.7);
+        if (d.age < 0.7) return true;
+        deathFxGroup.remove(p);
+        disposeFx(p);
+        return false;
+      });
+
       // Update board props
       if (boardRef && boardRef.updateProps) boardRef.updateProps(elapsed);
 
@@ -745,6 +763,17 @@
       for (var uid in units) {
         var u = units[uid];
         global.BlockboardModels3D.updateModelAnim(u.model, elapsed, dt);
+        if (u.hitT > 0) {
+          u.hitT -= dt;
+          u.tinted = true;
+          tint(u, u.hitT > 0.33 ? 0xffffff : 0xff0000, u.hitT > 0 ? 0.85 : 0);
+        } else if (u.targetable) {
+          u.tinted = true;
+          tint(u, 0xff0000, 0.35 + 0.3 * Math.sin(elapsed * 7));
+        } else if (u.tinted) {
+          u.tinted = false;
+          tint(u, 0xff0000, 0);
+        }
 
         // A played card briefly rises out of the board as its 3D mob appears.
         if (u.spawnAnim) {

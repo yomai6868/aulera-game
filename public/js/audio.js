@@ -248,7 +248,15 @@ const AudioEngine = (() => {
     return enabled;
   }
 
+  function playResult(won) {
+    stopLoop();
+    if (!enabled) return;
+    const notes = won ? [523, 659, 784, 1047, 784, 1047, 1319] : [392, 370, 349, 330, 262, 196];
+    notes.forEach((f, i) => playTone(f, won ? 0.22 : 0.4, won ? 'square' : 'triangle', 0.1, i * (won ? 0.16 : 0.32)));
+  }
+
   return {
+    playResult,
     playClick,
     playType,
     playBellRing,

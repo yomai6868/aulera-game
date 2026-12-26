@@ -175,6 +175,14 @@ Network.on('match-over', ({ winnerId, winnerName, stake, roomCode, roomInstanceI
   const won = winnerId === Network.getId();
   const box = make('div', 'unlock');
   box.append(make('h1', '', won ? 'YOU WIN!' : `${winnerName} WINS!`), make('div', '', stake ? `${won ? '+' : '-'}${stake} KEYS` : 'NO KEYS AT STAKE'), make('div', '', 'CLICK TO CONTINUE'));
+  box.classList.add(won ? 'won' : 'lost');
+  const art = won ? makePixelDataURL(['..KKKK..', '.KCCCCK.', '.KCKKCK.', '.KCCCCK.', '..KCCK..', '..KCCCK.', '..KCCK..', '..KCCCK.'], { K: '#000', C: '#fde047' }, 8) : SKINS.chicken;
+  for (let i = 0; i < (won ? 18 : 1); i++) {
+    const img = Object.assign(new Image(), { src: art, alt: '', className: won ? 'rain' : 'sad-chicken' });
+    if (won) img.style.cssText = `left:${(i * 29) % 96}%;animation-delay:-${(i % 7) * 0.45}s`;
+    box.appendChild(img);
+  }
+  AudioEngine.playResult(won);
   hideTurnBanner();
   document.body.appendChild(box);
   box.onclick = () => {

@@ -15,7 +15,7 @@ function renderSoulShop() {
   const souls = mySouls(), myTurn = isMyTurn();
   const freeCard = gameState.units.some(u => u.ownerId === Network.getId() && !u.item);
   if (!myTurn || souls < 1 || !freeCard) buyingItem = null;
-  document.getElementById('hud-soul-count').textContent = `${souls}/${gameState.soulQuota}`;
+  document.getElementById('hud-soul-count').textContent = souls;
   const list = document.getElementById('soul-items');
   list.innerHTML = '';
   SOUL_ITEMS.forEach(item => {
@@ -87,16 +87,6 @@ document.getElementById('btn-soul-shop').onclick = () => {
   buyingItem = null;
   renderSoulShop();
 };
-
-const gameChatInput = document.getElementById('game-chat-input');
-function sendGameChat() {
-  const text = gameChatInput.value.trim();
-  if (!text) return;
-  Network.sendChat('text', text);
-  gameChatInput.value = '';
-}
-document.getElementById('btn-game-chat-send').onclick = sendGameChat;
-gameChatInput.onkeydown = e => { if (e.key === 'Enter') sendGameChat(); };
 
 const quotaInput = document.getElementById('quota-input');
 quotaInput.oninput = () => document.getElementById('quota-value').textContent = quotaInput.value;

@@ -5,6 +5,13 @@
   const key = icon('..KKKK..|.KCCCCK.|.KCKKCK.|.KCCCCK.|..KCCK..|..KCCCK.|..KCCK..|..KCCCK.', '#fde047');
   const sound = document.getElementById('btn-sound');
   sound.innerHTML = `<img class="pixel-icon" src="${note}" alt="">`;
+  document.querySelectorAll('section.screen').forEach(screen => {
+    if (/join/.test(screen.id) || screen.querySelector('.key-badge')) return;
+    const badge = document.createElement('div');
+    badge.className = 'key-badge';
+    badge.innerHTML = '<span class="key-count">…</span>';
+    (screen.querySelector('.game-hud-top') || screen).prepend(badge);
+  });
   document.querySelectorAll('.key-badge').forEach(badge => {
     const count = badge.querySelector('.key-count');
     badge.replaceChildren(Object.assign(new Image(), { src: key, className: 'pixel-icon', alt: 'Keys' }), count);

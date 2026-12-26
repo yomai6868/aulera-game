@@ -31,7 +31,7 @@ const PLAYER_COLORS = ['#3b82f6', '#ef4444', '#22c55e', '#eab308'];
 
 const { CARDS: CARD_DEFS, reach } = require('./public/js/cards');
 // souls a fallen card carries, by its class
-const BEARS = { neutral: 1, monster: 0, netherborn: 2, magic: 1, illwilled: 1, ender: 0, sifter: 0 };
+const BEARS = { neutral: 1, monster: 0, netherborn: 2, magic: 1, illwilled: 0, ender: 0, sifter: 0 };
 const HAND_MAX = 10;
 const pick = (list) => list[Math.floor(Math.random() * list.length)];
 
@@ -48,14 +48,19 @@ function makeUnit(g, ownerId, entry, x, y) {
 // put cards in a hand out of nothing
 function conjure(g, ownerId, entry, count = 1) {
   const hand = g.hands[ownerId];
-  for (let i = 0; hand && i < count && hand.length < HAND_MAX; i++) hand.push(entry);
+  for (let i = 0; hand && i < count && hand.length < HAND_MAX; i++) {
+    hand.push(entry);
+    rooms.forEach((r, code) => {
+      if (r.game === g) io.to(code).emit('combat', { type: 'conjure', owner: ownerId, card: entry.split(':')[0], roomCode: code, roomInstanceId: r.instanceId, matchId: g.matchId });
+    });
+  }
 }
 
-function effect(code, type, unit, by) {
+function effect(code, type, unit, by, dmg = 0) {
   const room = rooms.get(code);
   const fx = by && room && room.players.get(by.ownerId)?.skin;
   io.to(code).emit('combat', {
-    type, uid: unit.uid, x: unit.x, y: unit.y, fx,
+    type, dmg, from: by && by.uid, uid: unit.uid, x: unit.x, y: unit.y, fx,
     roomCode: code, roomInstanceId: room ? room.instanceId : null,
     matchId: room && room.game ? room.game.matchId : null
   });
@@ -70,7 +75,7 @@ function hurt(code, g, victim, amount, by) {
   }
   victim.hp -= amount;
   const dead = victim.hp <= 0;
-  effect(code, dead ? 'death' : 'hit', victim, by);
+  effect(code, dead ? 'death' : 'hit', victim, by, amount);
   if (dead) die(code, g, victim, by);
   return dead;
 }
@@ -80,7 +85,7 @@ function die(code, g, victim, by) {
   const owner = victim.ownerId;
   if (by && by.ownerId !== owner) {
     const cls = CARD_DEFS[by.cardId].cls;
-    const gain = cls === 'illwilled' ? 0 : BEARS[CARD_DEFS[victim.cardId].cls] + (cls === 'magic' ? 1 : 0);
+    const gain = BEARS[CARD_DEFS[victim.cardId].cls] + (cls === 'magic' ? 1 : 0);
     g.souls[by.ownerId] = (g.souls[by.ownerId] || 0) + gain;
     if (g.souls[by.ownerId] >= g.quota) endMatch(code, by.ownerId);
   }
@@ -168,7 +173,7 @@ function buildBoardLayout(playerCount) {
   return { width: size, height: size, tiles };
 }
 
-const TURN_DURATION_SEC = 45;
+const TURN_DURATION_SEC = 30;
 const roomTimers = new Map();
 let nextMatchId = 1;
 let nextRoomInstanceId = 1;

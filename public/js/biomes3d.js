@@ -455,7 +455,7 @@
     root.add(propsGroup);
 
     var HIGHLIGHT_COLORS = {
-      move: 0x52a8ff,
+      move: 0x2f8bff,
       attack: 0xff1f2f,
       select: 0xffd23f,
       hover: 0x3ee8ff,

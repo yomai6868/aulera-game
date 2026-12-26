@@ -146,8 +146,6 @@
         </div>
 
         <div class="panel-box">
-          <h2 class="panel-title">ROOM SKIN <span id="room-skin-hint"></span></h2>
-          <div id="room-skin-picker" class="room-skin-picker"></div>
           <label class="stake-row">🔑 KEY STAKE <input id="stake-input" type="range" min="0" max="50" value="5" /> <span id="stake-value">5</span></label>
           <label class="stake-row">👻 SOULS TO WIN <input id="quota-input" type="range" min="5" max="30" value="10" /> <span id="quota-value">10</span></label>
         </div>
@@ -157,7 +155,11 @@
           <div id="players-list" class="players-list"></div>
         </div>
       </div>
-    </div>
+    <aside class="room-skins panel-box">
+<h2 class="panel-title">ROOM SKIN <span id="room-skin-hint"></span></h2>
+          <div id="room-skin-picker" class="room-skin-picker"></div>
+          </aside>
+</div>
   </section>
 
   <!-- ==================== GAME BOARD SCREEN ==================== -->
@@ -170,7 +172,7 @@
         <img id="hud-emerald-icon" alt="Emerald" />
         <span id="hud-emerald-count">1</span>
       </div>
-      <div class="emerald-badge soul-badge"><img id="hud-soul-icon" alt="Souls" /><span id="hud-soul-count">0/10</span></div>
+      <div class="emerald-badge soul-badge"><img id="hud-soul-icon" alt="Souls" /><span id="hud-soul-count">0</span></div>
       <div id="game-timer-text" class="game-timer-text">45s</div>
       <div id="game-status-text" class="game-status-text">TURN 1</div>
     </header>

@@ -94,7 +94,8 @@ function renderTurnTimer(seconds) {
   if (!el) return;
   const s = Math.max(0, Number(seconds) || 0);
   el.textContent = `${s}s`;
-  el.classList.toggle('urgent', s <= 10);
+  el.classList.toggle('warn', s < 10 && s >= 5);
+  el.classList.toggle('urgent', s < 5);
 }
 
 function isMyTurn() {
@@ -484,33 +485,26 @@ function addOverlay(rect, className, ms) {
   return el;
 }
 
-function playCombat({ type, uid, x, y }) {
-  // The board is rendered as living 3D models now; death visuals and souls are
-  // handled by the 3D scene using the authoritative tile coordinates.
-  if (type === 'hit') {
-    AudioEngine.playAttack();
-    hitTimes.set(uid, Date.now());
-  } else if (type === 'death') {
-    AudioEngine.playKill();
+function playCombat({ type, uid, x, y, dmg, from, owner, card }) {
+  if (type === 'conjure') {
+    const mine = owner === Network.getId();
+    const el = document.createElement('div');
+    el.className = 'conjured';
+    if (mine) el.appendChild(Object.assign(new Image(), { src: getCardDef(card).sprite }));
+    else el.textContent = '?';
+    el.style.setProperty('--end', mine ? '82vh' : '10vh');
+    document.body.appendChild(el);
+    AudioEngine.playChime();
+    setTimeout(() => el.remove(), 1600);
+  } else if (type === 'hit' || type === 'death') {
+    type === 'hit' ? AudioEngine.playAttack() : AudioEngine.playKill();
+    window.Blockboard3D?.attack(from, uid, dmg, type === 'death');
   } else {
     AudioEngine.playMiss();
-    const board = document.getElementById('game-board');
-    const tile = board.querySelector(`[data-key="${x},${y}"]`);
-    if (tile) addOverlay(tile.getBoundingClientRect(), 'fx-overlay miss-text', 900).textContent = 'MISS';
+    const p = window.Blockboard3D?.projectTileToScreen(x, y, 0.5);
+    if (p) addOverlay({ left: p.x - 40, top: p.y - 20, width: 80, height: 40 }, 'fx-overlay miss-text', 900).textContent = 'MISS';
   }
 }
-
-// Scale the whole lawn so it always fits the space between the top bar and the deck
-const boardViewport = document.querySelector('.board-viewport');
-function fitBoard() {
-  const lawn = document.getElementById('lawn');
-  lawn.style.zoom = 1;
-  const w = boardViewport.clientWidth - 16;
-  const h = boardViewport.clientHeight - 16;
-  if (w <= 0 || h <= 0 || !lawn.offsetWidth) return;
-  lawn.style.zoom = Math.min(1.5, w / lawn.offsetWidth, h / lawn.offsetHeight);
-}
-new ResizeObserver(fitBoard).observe(boardViewport);
 
 // Sound + big seesawing text when your turn begins
 let bannerTimer = null;
@@ -555,23 +549,12 @@ function showSelectedCardCursor(sourceCard, x, y) {
 function getCardDropScreenPoint(x, y) {
   const point = window.Blockboard3D?.projectTileToScreen?.(x, y, 0.12);
   if (point && point.visible) return point;
-  const tile = document.querySelector(`#game-board .board-tile[data-key="${x},${y}"]`);
-  if (!tile) return null;
-  const rect = tile.getBoundingClientRect();
-  return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2, visible: true };
+  return null;
 }
 
 function pickBoardTileAtScreen(x, y) {
   const threeTile = window.Blockboard3D?.pickTileAtScreen?.(x, y);
   if (threeTile) return threeTile;
-  const tiles = document.querySelectorAll('#game-board .board-tile[data-key]');
-  for (const tile of tiles) {
-    const rect = tile.getBoundingClientRect();
-    if (x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom && !tile.classList.contains('void')) {
-      const [gx, gz] = tile.dataset.key.split(',').map(Number);
-      if (Number.isFinite(gx) && Number.isFinite(gz)) return { x: gx, y: gz };
-    }
-  }
   return null;
 }
 
@@ -691,7 +674,13 @@ function shouldOpenUnitInspector(unit) {
 }
 
 function handleGameBoardTileClick(x, y) {
-  if (!gameState || !isMyTurn() || pendingBoardAction) return;
+  if (!gameState) return;
+  if (!isMyTurn()) {
+    const u = gameState.units.find(n => n.x === Number(x) && n.y === Number(y));
+    if (u) window.openCardViewer(u.cardId, u);
+    return;
+  }
+  if (pendingBoardAction) return;
   if (!Number.isInteger(Number(x)) || !Number.isInteger(Number(y))) return;
   x = Number(x);
   y = Number(y);
@@ -798,7 +787,6 @@ function getBoardHighlightKinds(snapshot = gameState) {
   // server's authoritative set of real grass tiles.
   if (selectedHandIndex !== null) {
     for (const key of snapshot.layout.tiles) {
-      if (!occupied.has(key)) highlights[key] = 'spawn';
     }
     return highlights;
   }
@@ -819,27 +807,6 @@ function getBoardHighlightKinds(snapshot = gameState) {
   return highlights;
 }
 window.getBoardHighlightKinds = getBoardHighlightKinds;
-
-function updateActionHint(kinds, myTurn) {
-  let el = document.getElementById('action-hint');
-  if (!el) {
-    el = Object.assign(document.createElement('div'), { id: 'action-hint' });
-    document.getElementById('game-screen').appendChild(el);
-  }
-  const list = Object.values(kinds);
-  const unit = gameState.units.find(u => String(u.uid) === String(selectedUnitUid));
-  let text = 'CLICK A CARD TO PLACE IT, OR CLICK YOUR MOB TO MOVE OR ATTACK';
-  if (!myTurn) text = 'WAIT FOR YOUR TURN';
-  else if (selectedHandIndex !== null) text = 'CLICK A BLUE TILE TO PLACE THE CARD';
-  else if (unit && unit.actedThisTurn) text = 'THIS MOB HAS ALREADY ACTED THIS TURN';
-  else if (unit) {
-    const parts = [];
-    if (list.includes('move')) parts.push('BLUE TILE: MOVE');
-    if (list.includes('attack')) parts.push('RED TILE: ATTACK THAT MOB');
-    text = parts.join('  •  ') || 'NOWHERE TO MOVE AND NOTHING IN RANGE';
-  }
-  el.textContent = text;
-}
 
 function renderGameBoard() {
   if (selectedHandIndex === null) hideSelectedCardCursor();
@@ -877,68 +844,7 @@ function renderGameBoard() {
     : `TURN ${turnNumber}: ${turnPlayer ? turnPlayer.name : 'WAITING'}`;
 
   applyRoomSkin(gameState.roomSkin);
-  const TILE_SIZE = 78;
-  const board = document.getElementById('game-board');
-  board.innerHTML = '';
-  board.style.gridTemplateColumns = `repeat(${layout.width}, ${TILE_SIZE}px)`;
-  board.style.gridTemplateRows = `repeat(${layout.height}, ${TILE_SIZE}px)`;
-
-  const tileSet = new Set(layout.tiles);
-  const unitMap = new Map();
-  units.forEach(u => unitMap.set(`${u.x},${u.y}`, u));
-  const highlightKinds = getBoardHighlightKinds(gameState);
-  updateActionHint(highlightKinds, myTurn);
-
-  for (let y = 0; y < layout.height; y++) {
-    for (let x = 0; x < layout.width; x++) {
-      const tile = document.createElement('div');
-      const key = `${x},${y}`;
-      tile.dataset.key = key;
-      if (!tileSet.has(key)) {
-        tile.className = 'board-tile void';
-        board.appendChild(tile);
-        continue;
-      }
-
-      tile.className = 'board-tile ' + (((x + y) % 2 === 0) ? 'light' : 'dark');
-      const u = unitMap.get(key);
-
-      const highlightKind = highlightKinds[key];
-      if (highlightKind === 'spawn') tile.classList.add('place-highlight');
-      else if (highlightKind === 'move') tile.classList.add('move-highlight');
-      else if (highlightKind === 'attack') tile.classList.add('attack-highlight');
-
-      if (u) {
-        const def = getCardDef(u.cardId);
-        const cardEl = createCardElement({ ...def, health: u.maxHp, attack: u.attack }, {
-          borderColor: u.color,
-          hpOverride: u.cardId === 'creaking' && gameState.units.some(h => h.uid === u.heart) ? '∞' : u.hp,
-          onClick: () => handleGameBoardTileClick(x, y)
-        });
-        if (selectedUnitUid === u.uid) cardEl.classList.add('selected');
-        cardEl.dataset.uid = u.uid;
-        const item = SOUL_ITEMS.find(i => i.id === u.item);
-        if (item) {
-          cardEl.appendChild(Object.assign(new Image(), { src: item.icon, className: 'card-item', title: item.name }));
-        }
-        // the board is rebuilt often, so resume a running hit effect where it was
-        const elapsed = Date.now() - (hitTimes.get(u.uid) || 0);
-        if (elapsed < HIT_MS) {
-          cardEl.classList.add('hit');
-          cardEl.style.setProperty('--fx-delay', `-${elapsed}ms`);
-        }
-        tile.appendChild(cardEl);
-      }
-
-      tile.addEventListener('click', () => handleGameBoardTileClick(x, y));
-
-      board.appendChild(tile);
-    }
-  }
-  fitBoard();
-  if (window.Blockboard3D && typeof window.Blockboard3D.syncFromState === 'function') {
-    window.Blockboard3D.syncFromState(gameState);
-  }
+  window.Blockboard3D?.syncFromState(gameState);
 }
 
 function renderGameHand() {
